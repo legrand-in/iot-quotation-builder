@@ -1,0 +1,1380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Home Automation Quotation Builder</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Custom subtle scrollbars */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Remove number input spinners for cleaner matrix cells */
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+
+        /* Print Media Styles: Suppresses Browser Header/Footer URL & Date/Time */
+        @media print {
+            @page {
+                size: A4 landscape;
+                margin: 0mm;
+            }
+
+            html, body {
+                background-color: #ffffff !important;
+                margin: 0 !important;
+                padding: 10mm 12mm !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+                width: 100% !important;
+            }
+
+            .no-print {
+                display: none !important;
+            }
+
+            .print-only {
+                display: block !important;
+            }
+
+            .print-container {
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                max-width: 100% !important;
+                width: 100% !important;
+            }
+
+            /* Clean inputs to look like printed text */
+            input, textarea, select {
+                border: none !important;
+                background: transparent !important;
+                box-shadow: none !important;
+                padding-left: 0 !important;
+                padding-right: 0 !important;
+                resize: none !important;
+                color: #0f172a !important;
+            }
+
+            .matrix-qty-input {
+                text-align: center !important;
+                padding: 2px 0 !important;
+            }
+
+            .matrix-rate-input {
+                text-align: right !important;
+            }
+
+            /* Ensure table doesn't clip horizontally on print */
+            .table-wrapper {
+                overflow: visible !important;
+            }
+
+            table {
+                width: 100% !important;
+                font-size: 10px !important;
+            }
+
+            th, td {
+                padding: 4px 5px !important;
+            }
+
+            /* Hide zero quantities subtly or keep crisp */
+            .zero-qty {
+                color: #94a3b8 !important;
+            }
+
+            /* Avoid page break inside summary or signatures */
+            .avoid-break {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Toast Notification Banner -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none no-print">
+        <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm font-medium border border-slate-700">
+            <span id="toast-icon" class="text-emerald-400">✓</span>
+            <span id="toast-message">Action completed</span>
+        </div>
+    </div>
+
+    <!-- Custom Modal Dialog (Replaces alert/confirm/prompt) -->
+    <div id="modal-backdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 transform transition-all">
+            <h3 id="modal-title" class="text-lg font-bold text-slate-900 mb-2">Create New Project</h3>
+            <p id="modal-desc" class="text-sm text-slate-500 mb-4">Enter a project title to organize your IoT quotation.</p>
+            <div id="modal-input-wrapper" class="mb-5">
+                <input type="text" id="modal-input" placeholder="e.g. 4BHK Smart Residence - Villa 12" 
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium text-slate-900">
+            </div>
+            <div class="flex justify-end gap-2.5">
+                <button id="modal-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
+                    Cancel
+                </button>
+                <button id="modal-confirm-btn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs transition">
+                    Create Project
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: PROJECTS DASHBOARD (LANDING VIEW)                             -->
+    <!-- ===================================================================== -->
+    <div id="projects-view" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <!-- Dashboard Header -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-8 border-b border-slate-200">
+            <div>
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/>
+                        </svg>
+                    </div>
+                    <h1 class="text-2xl font-bold text-slate-900 tracking-tight">IoT Quotation Studio</h1>
+                </div>
+                <p class="text-sm text-slate-500 mt-1">Manage home automation BOQs, room matrices, and client proposals locally.</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+                <!-- Export JSON Backup -->
+                <button onclick="exportProjectsJSON()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 transition shadow-2xs" title="Download backup of all projects">
+                    <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    <span>Export Backup</span>
+                </button>
+
+                <!-- Import JSON Backup -->
+                <label class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 transition shadow-2xs cursor-pointer" title="Restore projects from JSON file">
+                    <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+                    </svg>
+                    <span>Import</span>
+                    <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importProjectsJSON(event)">
+                </label>
+
+                <!-- Create New Project Button -->
+                <button onclick="promptNewProject()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold flex items-center gap-2 shadow-sm transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    <span>New Project</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Search & Stats Bar -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 my-6">
+            <div class="relative max-w-sm w-full">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                </svg>
+                <input type="text" id="project-search" oninput="renderProjectsGrid()" placeholder="Search by project or client name..." 
+                    class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </div>
+            <div class="text-xs font-medium text-slate-500 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span id="storage-status-text">Saved automatically in browser storage</span>
+            </div>
+        </div>
+
+        <!-- Projects Grid -->
+        <div id="projects-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <!-- Dynamically populated project cards -->
+        </div>
+
+        <!-- Empty State (Shown when 0 projects exist) -->
+        <div id="projects-empty-state" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center max-w-lg mx-auto mt-8">
+            <div class="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-4">
+                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                </svg>
+            </div>
+            <h3 class="text-lg font-bold text-slate-900 mb-1">No Quotation Projects Yet</h3>
+            <p class="text-sm text-slate-500 mb-6">Create your first IoT automation project with pre-configured rooms and core devices ready for pricing.</p>
+            <button onclick="promptNewProject()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                </svg>
+                <span>Create First Project</span>
+            </button>
+        </div>
+    </div>
+
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: QUOTATION BUILDER EDITOR                                      -->
+    <!-- ===================================================================== -->
+    <div id="builder-view" class="hidden flex-1 flex flex-col">
+        <!-- Sticky Top Action Bar (Hidden in Print) -->
+        <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200 px-4 sm:px-6 py-3 no-print">
+            <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <button onclick="backToProjects()" class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-sm font-medium flex items-center gap-1.5 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                        </svg>
+                        <span>Projects</span>
+                    </button>
+                    <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <input type="text" id="builder-project-title" oninput="updateProjectField('projectName', this.value)" 
+                                class="font-bold text-slate-900 text-base sm:text-lg bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none px-1 py-0.5 rounded-xs"
+                                placeholder="Project Name">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <!-- Auto-save badge -->
+                    <span id="autosave-indicator" class="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                        All changes saved locally
+                    </span>
+
+                    <!-- Print / Export PDF Button -->
+                    <div class="flex flex-col items-end">
+                        <button onclick="triggerCleanPrint()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center gap-2 shadow-xs transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                            </svg>
+                            <span>Print / Save PDF</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <!-- Subtle print tip banner -->
+            <div class="max-w-[1440px] mx-auto mt-1.5 flex justify-end">
+                <p class="text-[11px] text-slate-400">
+                    Tip: Clean borderless print is enabled. If your browser still shows URL/Date, uncheck <strong class="font-medium text-slate-500">"Headers and footers"</strong> in More settings.
+                </p>
+            </div>
+        </header>
+
+        <!-- Main Quotation Sheet Container -->
+        <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 print-container">
+            <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-8 print-container">
+                
+                <!-- 1. QUOTATION HEADER & CLIENT / COMPANY DETAILS -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-6 border-b border-slate-200">
+                    <!-- Left: Company / System Integrator Details -->
+                    <div class="lg:col-span-6 space-y-2">
+                        <div class="inline-block px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-xs font-bold uppercase tracking-wider mb-1">
+                            IoT Smart Home Automation Proposal
+                        </div>
+                        <input type="text" id="field-companyName" oninput="updateProjectField('companyName', this.value)"
+                            placeholder="Your Company / Integrator Name"
+                            class="w-full text-xl font-bold text-slate-900 placeholder:text-slate-300 border border-transparent hover:border-slate-200 focus:border-indigo-500 rounded-lg px-2 py-1 focus:outline-none">
+                        <textarea id="field-companyAddress" rows="2" oninput="updateProjectField('companyAddress', this.value)"
+                            placeholder="Company Address, GSTIN, Contact Phone & Email"
+                            class="w-full text-xs text-slate-600 placeholder:text-slate-300 border border-transparent hover:border-slate-200 focus:border-indigo-500 rounded-lg px-2 py-1 focus:outline-none"></textarea>
+                    </div>
+
+                    <!-- Right: Client & Quote Metadata -->
+                    <div class="lg:col-span-6 bg-slate-50/70 rounded-xl p-4 border border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Client Name</label>
+                            <input type="text" id="field-clientName" oninput="updateProjectField('clientName', this.value)"
+                                placeholder="Enter Client Name"
+                                class="w-full text-sm font-semibold text-slate-900 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Quote Ref / Number</label>
+                            <input type="text" id="field-quoteNumber" oninput="updateProjectField('quoteNumber', this.value)"
+                                placeholder="e.g. QT-2026-001"
+                                class="w-full text-sm font-medium text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Client Phone / Email</label>
+                            <input type="text" id="field-clientContact" oninput="updateProjectField('clientContact', this.value)"
+                                placeholder="Enter Phone or Email"
+                                class="w-full text-sm text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Date</label>
+                            <input type="date" id="field-quoteDate" oninput="updateProjectField('quoteDate', this.value)"
+                                class="w-full text-sm text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Site / Property Address</label>
+                            <input type="text" id="field-siteAddress" oninput="updateProjectField('siteAddress', this.value)"
+                                placeholder="Enter Site Address / Apartment / Villa Details"
+                                class="w-full text-sm text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. MATRIX CONTROLS BAR (Hidden in Print) -->
+                <div class="flex flex-wrap items-center justify-between gap-3 py-4 no-print">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wider">Room-Wise Bill of Quantities (BOQ)</h2>
+                        <span id="matrix-summary-badge" class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full">
+                            8 Rooms • 6 Products
+                        </span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="addRoom()" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold flex items-center gap-1.5 transition border border-indigo-200/70">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                            </svg>
+                            Add Room Column
+                        </button>
+                        <button onclick="addProduct()" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold flex items-center gap-1.5 transition border border-emerald-200/70">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+                            </svg>
+                            Add Product Row
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 3. INTERACTIVE ROOM-BY-ROOM QUOTATION MATRIX -->
+                <div class="table-wrapper overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="w-full border-collapse text-left">
+                        <thead id="matrix-thead" class="bg-slate-900 text-white text-xs uppercase tracking-wider">
+                            <!-- Dynamically rendered header columns -->
+                        </thead>
+                        <tbody id="matrix-tbody" class="divide-y divide-slate-200 text-sm">
+                            <!-- Dynamically rendered product rows -->
+                        </tbody>
+                        <tfoot id="matrix-tfoot" class="bg-slate-50 font-semibold text-slate-800 border-t-2 border-slate-300 text-xs">
+                            <!-- Dynamically rendered room column totals -->
+                        </tfoot>
+                    </table>
+                </div>
+
+                <!-- 4. FINANCIAL SUMMARY & TERMS -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8 avoid-break">
+                    <!-- Left: Terms & Conditions / Notes -->
+                    <div class="lg:col-span-7 flex flex-col justify-between">
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Terms, Conditions & Installation Notes</label>
+                            <textarea id="field-terms" rows="5" oninput="updateProjectField('terms', this.value)"
+                                class="w-full text-xs leading-relaxed text-slate-600 bg-slate-50/70 border border-slate-200 rounded-xl p-3.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+                        </div>
+
+                        <!-- Authorized Signatory Block (Visible especially cleanly in print) -->
+                        <div class="grid grid-cols-2 gap-8 mt-8 pt-6 border-t border-slate-200">
+                            <div>
+                                <div class="h-10"></div>
+                                <div class="border-t border-slate-400 pt-1.5 text-xs font-medium text-slate-600">Client Acceptance Signature</div>
+                            </div>
+                            <div>
+                                <div class="h-10"></div>
+                                <div class="border-t border-slate-400 pt-1.5 text-xs font-medium text-slate-600">Authorized Signatory</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: Financial Calculation Card -->
+                    <div class="lg:col-span-5">
+                        <div class="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-3.5">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 pb-2 border-b border-slate-200">Commercial Summary</h3>
+                            
+                            <!-- Subtotal -->
+                            <div class="flex items-center justify-between text-sm">
+                                <span class="text-slate-600 font-medium">Equipment Subtotal</span>
+                                <span id="summary-subtotal" class="font-bold text-slate-900 tabular-nums">₹0.00</span>
+                            </div>
+
+                            <!-- Optional Discount -->
+                            <div class="flex items-center justify-between gap-2 text-sm">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-slate-600">Discount</span>
+                                    <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden no-print">
+                                        <input type="number" id="field-discountValue" min="0" step="any" oninput="updateDiscount('value', this.value)"
+                                            class="w-16 px-2 py-1 text-xs font-semibold text-right focus:outline-none">
+                                        <select id="field-discountType" onchange="updateDiscount('type', this.value)"
+                                            class="bg-slate-100 text-xs font-semibold px-1.5 py-1 border-l border-slate-200 focus:outline-none">
+                                            <option value="percent">%</option>
+                                            <option value="flat">₹</option>
+                                        </select>
+                                    </div>
+                                    <span id="print-discount-label" class="hidden print-only text-xs text-slate-500"></span>
+                                </div>
+                                <span id="summary-discount-amount" class="font-medium text-rose-600 tabular-nums">- ₹0.00</span>
+                            </div>
+
+                            <!-- Installation / Commissioning Charges (Optional) -->
+                            <div class="flex items-center justify-between gap-2 text-sm">
+                                <span class="text-slate-600">Installation & Commissioning (₹)</span>
+                                <input type="number" id="field-installationCharge" min="0" step="any" oninput="updateProjectField('installationCharge', parseFloat(this.value) || 0)"
+                                    class="w-28 bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-right text-sm font-medium text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+
+                            <!-- Taxable Value -->
+                            <div class="flex items-center justify-between text-sm pt-2 border-t border-slate-200/80">
+                                <span class="text-slate-700 font-medium">Taxable Amount</span>
+                                <span id="summary-taxable" class="font-semibold text-slate-900 tabular-nums">₹0.00</span>
+                            </div>
+
+                            <!-- GST % -->
+                            <div class="flex items-center justify-between gap-2 text-sm">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-slate-600">GST</span>
+                                    <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg px-2 py-0.5 no-print">
+                                        <input type="number" id="field-gstPercent" min="0" max="100" step="any" oninput="updateProjectField('gstPercent', parseFloat(this.value) || 0)"
+                                            class="w-12 text-xs font-semibold text-right focus:outline-none">
+                                        <span class="text-xs text-slate-500 ml-0.5">%</span>
+                                    </div>
+                                    <span id="print-gst-label" class="hidden print-only text-xs text-slate-500"></span>
+                                </div>
+                                <span id="summary-gst-amount" class="font-medium text-slate-800 tabular-nums">+ ₹0.00</span>
+                            </div>
+
+                            <!-- Grand Total -->
+                            <div class="flex items-center justify-between pt-3.5 border-t-2 border-slate-900">
+                                <div>
+                                    <span class="text-base font-bold text-slate-900 block">Grand Total</span>
+                                    <span class="text-[11px] text-slate-500">Inclusive of applicable taxes</span>
+                                </div>
+                                <span id="summary-grand-total" class="text-xl font-extrabold text-indigo-700 tabular-nums">₹0.00</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // =========================================================================
+        // STATE & PERSISTENCE ARCHITECTURE (localStorage)
+        // =========================================================================
+        const STORAGE_KEY = 'iot_quotation_studio_projects_v1';
+        let projects = [];
+        let activeProjectId = null;
+
+        // Default rooms requested by user
+        const DEFAULT_ROOMS = [
+            'Foyer',
+            'Living Room',
+            'Dining',
+            'Kitchen',
+            'Bedroom 1',
+            'Bedroom 2',
+            'Bedroom 3',
+            'Bedroom 4'
+        ];
+
+        // Default products requested by user (Gateway has 1 qty in Living Room)
+        function createDefaultProducts(roomIds) {
+            // roomIds[1] corresponds to 'Living Room'
+            const livingRoomId = roomIds[1];
+            const makeQtyMap = (livingQty = 0) => {
+                const map = {};
+                roomIds.forEach(rId => {
+                    map[rId] = (rId === livingRoomId) ? livingQty : 0;
+                });
+                return map;
+            };
+
+            return [
+                {
+                    id: generateId('prod'),
+                    name: 'Gateway',
+                    description: 'Smart Home Central Automation Hub / Controller',
+                    rate: 0,
+                    quantities: makeQtyMap(1) // 1 quantity in Living Room
+                },
+                {
+                    id: generateId('prod'),
+                    name: 'On/Off Switch',
+                    description: 'Smart Relay Switch Module for Lighting / Loads',
+                    rate: 0,
+                    quantities: makeQtyMap(0)
+                },
+                {
+                    id: generateId('prod'),
+                    name: 'Dimmer Switch',
+                    description: 'Phase-Cut / Trailing Edge Smart Dimmer Module',
+                    rate: 0,
+                    quantities: makeQtyMap(0)
+                },
+                {
+                    id: generateId('prod'),
+                    name: 'Fan Control',
+                    description: 'Smart Speed Regulator Module for Ceiling Fan',
+                    rate: 0,
+                    quantities: makeQtyMap(0)
+                },
+                {
+                    id: generateId('prod'),
+                    name: 'Curtain',
+                    description: 'Smart Motorized Curtain / Blind Controller Module',
+                    rate: 0,
+                    quantities: makeQtyMap(0)
+                },
+                {
+                    id: generateId('prod'),
+                    name: '4 Scene Switch',
+                    description: '4-Button Programmable Wireless / Wired Scene Keypad',
+                    rate: 0,
+                    quantities: makeQtyMap(0)
+                }
+            ];
+        }
+
+        function generateId(prefix = 'id') {
+            return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+        }
+
+        function loadProjectsFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                projects = raw ? JSON.parse(raw) : [];
+                if (!Array.isArray(projects)) projects = [];
+            } catch (e) {
+                console.error('Failed to parse saved projects:', e);
+                projects = [];
+            }
+        }
+
+        function saveProjectsToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+                flashAutoSaveIndicator();
+            } catch (e) {
+                console.error('Failed to save to localStorage:', e);
+                showToast('Storage warning: Could not save locally.', '!');
+            }
+        }
+
+        function flashAutoSaveIndicator() {
+            const el = document.getElementById('autosave-indicator');
+            if (!el) return;
+            el.classList.add('ring-2', 'ring-emerald-300');
+            setTimeout(() => el.classList.remove('ring-2', 'ring-emerald-300'), 400);
+        }
+
+        function getActiveProject() {
+            return projects.find(p => p.id === activeProjectId) || null;
+        }
+
+        // =========================================================================
+        // PROJECT FACTORY & CRUD OPERATIONS
+        // =========================================================================
+        function createBlankProject(projectName) {
+            const rooms = DEFAULT_ROOMS.map(name => ({
+                id: generateId('room'),
+                name
+            }));
+            const roomIds = rooms.map(r => r.id);
+            const today = new Date().toISOString().split('T')[0];
+
+            return {
+                id: generateId('proj'),
+                projectName: projectName.trim() || `Smart Home Project #${projects.length + 1}`,
+                companyName: '',
+                companyAddress: '',
+                clientName: '',      // Intentionally blank
+                clientContact: '',   // Intentionally blank
+                siteAddress: '',     // Intentionally blank
+                quoteNumber: `QT-${new Date().getFullYear()}-${String(projects.length + 1).padStart(3, '0')}`,
+                quoteDate: today,
+                rooms: rooms,
+                products: createDefaultProducts(roomIds),
+                discountValue: 0,
+                discountType: 'percent',
+                installationCharge: 0,
+                gstPercent: 18,
+                terms: '1. Prices are quoted in INR and valid for 30 days from the date of quotation.\n2. Standard manufacturer warranty applies on all IoT hardware devices.\n3. Wiring, neutral wire availability at switchboards, and stable Wi-Fi/LAN network to be provided at site.\n4. Payment Terms: 60% advance along with Purchase Order, 30% upon material delivery, 10% after commissioning.',
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString()
+            };
+        }
+
+        function promptNewProject() {
+            openModal({
+                title: 'Create New IoT Project',
+                desc: 'Enter a name for this quotation project. It will be initialized with default rooms and IoT devices.',
+                showInput: true,
+                inputPlaceholder: 'e.g. Residence Automation BOQ',
+                defaultValue: '',
+                confirmText: 'Create & Open',
+                onConfirm: (val) => {
+                    const newProj = createBlankProject(val);
+                    projects.unshift(newProj);
+                    saveProjectsToStorage();
+                    openProject(newProj.id);
+                    showToast('New project created');
+                }
+            });
+        }
+
+        function openProject(projectId) {
+            const proj = projects.find(p => p.id === projectId);
+            if (!proj) return;
+            activeProjectId = projectId;
+
+            document.getElementById('projects-view').classList.add('hidden');
+            document.getElementById('builder-view').classList.remove('hidden');
+
+            populateBuilderFields(proj);
+            renderMatrix();
+            recalculateTotals();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function backToProjects() {
+            activeProjectId = null;
+            document.getElementById('builder-view').classList.add('hidden');
+            document.getElementById('projects-view').classList.remove('hidden');
+            renderProjectsGrid();
+        }
+
+        function duplicateProject(projectId, event) {
+            event.stopPropagation();
+            const original = projects.find(p => p.id === projectId);
+            if (!original) return;
+
+            const copy = JSON.parse(JSON.stringify(original));
+            copy.id = generateId('proj');
+            copy.projectName = `${original.projectName} (Copy)`;
+            copy.createdAt = new Date().toISOString();
+            copy.updatedAt = new Date().toISOString();
+
+            projects.unshift(copy);
+            saveProjectsToStorage();
+            renderProjectsGrid();
+            showToast('Project duplicated');
+        }
+
+        function confirmDeleteProject(projectId, event) {
+            event.stopPropagation();
+            const proj = projects.find(p => p.id === projectId);
+            if (!proj) return;
+
+            openModal({
+                title: 'Delete Project?',
+                desc: `Are you sure you want to permanently delete "${proj.projectName}"? This cannot be undone.`,
+                showInput: false,
+                confirmText: 'Delete Project',
+                confirmDanger: true,
+                onConfirm: () => {
+                    projects = projects.filter(p => p.id !== projectId);
+                    saveProjectsToStorage();
+                    renderProjectsGrid();
+                    showToast('Project deleted');
+                }
+            });
+        }
+
+        // =========================================================================
+        // PROJECTS DASHBOARD RENDERING & BACKUP
+        // =========================================================================
+        function calculateProjectGrandTotal(proj) {
+            let subtotal = 0;
+            proj.products.forEach(prod => {
+                const qtySum = proj.rooms.reduce((acc, r) => acc + (Number(prod.quantities[r.id]) || 0), 0);
+                subtotal += qtySum * (Number(prod.rate) || 0);
+            });
+
+            let discountAmt = 0;
+            if (proj.discountType === 'percent') {
+                discountAmt = subtotal * ((Number(proj.discountValue) || 0) / 100);
+            } else {
+                discountAmt = Number(proj.discountValue) || 0;
+            }
+            discountAmt = Math.min(discountAmt, subtotal);
+
+            const taxable = Math.max(0, subtotal - discountAmt) + (Number(proj.installationCharge) || 0);
+            const gstAmt = taxable * ((Number(proj.gstPercent) || 0) / 100);
+            return taxable + gstAmt;
+        }
+
+        function formatCurrency(num) {
+            return '₹' + (Number(num) || 0).toLocaleString('en-IN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
+
+        function formatDateRelative(isoString) {
+            if (!isoString) return 'Just now';
+            const d = new Date(isoString);
+            return d.toLocaleDateString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        }
+
+        function renderProjectsGrid() {
+            const grid = document.getElementById('projects-grid');
+            const emptyState = document.getElementById('projects-empty-state');
+            const query = (document.getElementById('project-search').value || '').toLowerCase().trim();
+
+            const filtered = projects.filter(p =>
+                p.projectName.toLowerCase().includes(query) ||
+                (p.clientName && p.clientName.toLowerCase().includes(query)) ||
+                (p.siteAddress && p.siteAddress.toLowerCase().includes(query))
+            );
+
+            if (projects.length === 0) {
+                grid.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full text-center py-12 text-slate-500 text-sm bg-white rounded-2xl border border-slate-200">
+                        No projects match "${escapeHtml(query)}".
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = filtered.map(proj => {
+                const grandTotal = calculateProjectGrandTotal(proj);
+                const totalDevices = proj.products.reduce((sum, prod) => {
+                    return sum + proj.rooms.reduce((rSum, r) => rSum + (Number(prod.quantities[r.id]) || 0), 0);
+                }, 0);
+
+                return `
+                    <div onclick="openProject('${proj.id}')" 
+                        class="group bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:shadow-md p-5 transition-all cursor-pointer flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-start justify-between gap-2 mb-3">
+                                <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700">
+                                    ${escapeHtml(proj.quoteNumber || 'QUOTE')}
+                                </span>
+                                <div class="flex items-center gap-1 opacity-80 group-hover:opacity-100">
+                                    <button onclick="duplicateProject('${proj.id}', event)" title="Duplicate Project"
+                                        class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+                                        </svg>
+                                    </button>
+                                    <button onclick="confirmDeleteProject('${proj.id}', event)" title="Delete Project"
+                                        class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <h3 class="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition line-clamp-1">
+                                ${escapeHtml(proj.projectName)}
+                            </h3>
+                            <p class="text-xs text-slate-500 mt-1 line-clamp-1">
+                                ${proj.clientName ? `Client: <strong class="font-medium text-slate-700">${escapeHtml(proj.clientName)}</strong>` : '<span class="italic text-slate-400">No client name entered yet</span>'}
+                            </p>
+
+                            <div class="flex items-center gap-3 mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500">
+                                <span class="flex items-center gap-1">
+                                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+                                    </svg>
+                                    ${proj.rooms.length} Rooms
+                                </span>
+                                <span>•</span>
+                                <span>${totalDevices} Devices</span>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-end justify-between">
+                            <div>
+                                <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Estimated Quote</span>
+                                <span class="text-base font-extrabold text-slate-900 tabular-nums">${formatCurrency(grandTotal)}</span>
+                            </div>
+                            <span class="text-[11px] text-slate-400">${formatDateRelative(proj.updatedAt)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function exportProjectsJSON() {
+            const dataStr = JSON.stringify(projects, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `iot_quotations_backup_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Backup JSON downloaded');
+        }
+
+        function importProjectsJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (!Array.isArray(imported)) throw new Error('Invalid format');
+                    // Merge avoiding duplicate IDs
+                    const existingIds = new Set(projects.map(p => p.id));
+                    let addedCount = 0;
+                    imported.forEach(item => {
+                        if (item && item.id && item.rooms && item.products) {
+                            if (existingIds.has(item.id)) {
+                                item.id = generateId('proj');
+                            }
+                            projects.unshift(item);
+                            addedCount++;
+                        }
+                    });
+                    saveProjectsToStorage();
+                    renderProjectsGrid();
+                    showToast(`Imported ${addedCount} project(s)`);
+                } catch (err) {
+                    showToast('Invalid JSON backup file', '!');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // =========================================================================
+        // QUOTATION BUILDER LOGIC & MATRIX RENDERING
+        // =========================================================================
+        function populateBuilderFields(proj) {
+            document.getElementById('builder-project-title').value = proj.projectName || '';
+            document.getElementById('field-companyName').value = proj.companyName || '';
+            document.getElementById('field-companyAddress').value = proj.companyAddress || '';
+            document.getElementById('field-clientName').value = proj.clientName || '';
+            document.getElementById('field-quoteNumber').value = proj.quoteNumber || '';
+            document.getElementById('field-clientContact').value = proj.clientContact || '';
+            document.getElementById('field-quoteDate').value = proj.quoteDate || '';
+            document.getElementById('field-siteAddress').value = proj.siteAddress || '';
+            document.getElementById('field-terms').value = proj.terms || '';
+            document.getElementById('field-discountValue').value = proj.discountValue || 0;
+            document.getElementById('field-discountType').value = proj.discountType || 'percent';
+            document.getElementById('field-installationCharge').value = proj.installationCharge || 0;
+            document.getElementById('field-gstPercent').value = proj.gstPercent ?? 18;
+        }
+
+        function updateProjectField(field, value) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            proj[field] = value;
+            proj.updatedAt = new Date().toISOString();
+            saveProjectsToStorage();
+            recalculateTotals();
+        }
+
+        function updateDiscount(part, value) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            if (part === 'value') {
+                proj.discountValue = parseFloat(value) || 0;
+            } else {
+                proj.discountType = value;
+            }
+            proj.updatedAt = new Date().toISOString();
+            saveProjectsToStorage();
+            recalculateTotals();
+        }
+
+        function renderMatrix() {
+            const proj = getActiveProject();
+            if (!proj) return;
+
+            const thead = document.getElementById('matrix-thead');
+            const tbody = document.getElementById('matrix-tbody');
+            const tfoot = document.getElementById('matrix-tfoot');
+
+            document.getElementById('matrix-summary-badge').textContent =
+                `${proj.rooms.length} Rooms • ${proj.products.length} Products`;
+
+            // 1. Render Table Head (Sticky Product Column + Room Columns + Totals)
+            let headHtml = `
+                <tr>
+                    <th class="sticky left-0 z-20 bg-slate-900 px-3 py-3 min-w-[210px] border-r border-slate-700">
+                        Device / Product
+                    </th>
+            `;
+
+            proj.rooms.forEach((room) => {
+                headHtml += `
+                    <th class="px-1.5 py-2.5 text-center min-w-[88px] border-r border-slate-700/80 group relative">
+                        <div class="flex flex-col items-center gap-1">
+                            <input type="text" value="${escapeHtml(room.name)}" 
+                                onchange="renameRoom('${room.id}', this.value)"
+                                class="w-full bg-transparent text-center font-bold text-white text-xs focus:bg-slate-800 focus:outline-none rounded-sm px-1 py-0.5"
+                                title="Click to rename room">
+                            ${proj.rooms.length > 1 ? `
+                                <button onclick="deleteRoom('${room.id}')" title="Remove room"
+                                    class="no-print text-[10px] text-slate-400 hover:text-rose-400 transition">
+                                    ✕
+                                </button>
+                            ` : ''}
+                        </div>
+                    </th>
+                `;
+            });
+
+            headHtml += `
+                    <th class="px-2.5 py-3 text-center min-w-[72px] bg-slate-800 border-r border-slate-700">Total Qty</th>
+                    <th class="px-3 py-3 text-right min-w-[110px] bg-slate-800 border-r border-slate-700">Unit Rate (₹)</th>
+                    <th class="px-3 py-3 text-right min-w-[120px] bg-slate-800">Amount (₹)</th>
+                    <th class="px-2 py-3 text-center w-9 bg-slate-800 no-print"></th>
+                </tr>
+            `;
+            thead.innerHTML = headHtml;
+
+            // 2. Render Table Body (Products)
+            tbody.innerHTML = proj.products.map((prod, pIdx) => {
+                let rowQtyTotal = 0;
+                const roomCells = proj.rooms.map(room => {
+                    const qty = Number(prod.quantities[room.id]) || 0;
+                    rowQtyTotal += qty;
+                    const zeroClass = qty === 0 ? 'text-slate-400 zero-qty' : 'text-indigo-700 font-bold bg-indigo-50/40';
+                    return `
+                        <td class="p-1 border-r border-slate-200 text-center">
+                            <input type="number" min="0" step="1" value="${qty}"
+                                oninput="updateCellQty('${prod.id}', '${room.id}', this)"
+                                onfocus="this.select()"
+                                class="matrix-qty-input w-full py-1.5 px-1 text-center text-sm rounded-lg border border-transparent hover:border-slate-300 focus:border-indigo-500 focus:bg-white focus:outline-none tabular-nums transition ${zeroClass}">
+                        </td>
+                    `;
+                }).join('');
+
+                const lineAmount = rowQtyTotal * (Number(prod.rate) || 0);
+
+                return `
+                    <tr class="hover:bg-slate-50/90 transition group">
+                        <td class="sticky left-0 z-10 bg-white group-hover:bg-slate-50 px-3 py-2 border-r border-slate-200">
+                            <input type="text" value="${escapeHtml(prod.name)}"
+                                onchange="updateProductMeta('${prod.id}', 'name', this.value)"
+                                placeholder="Product Name"
+                                class="w-full font-semibold text-slate-900 text-sm bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none">
+                            <input type="text" value="${escapeHtml(prod.description || '')}"
+                                onchange="updateProductMeta('${prod.id}', 'description', this.value)"
+                                placeholder="Short specification / model note"
+                                class="w-full text-[11px] text-slate-500 bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none mt-0.5">
+                        </td>
+                        ${roomCells}
+                        <td id="row-qty-${prod.id}" class="px-2.5 py-2 text-center font-bold text-slate-900 bg-slate-50/60 border-r border-slate-200 tabular-nums">
+                            ${rowQtyTotal}
+                        </td>
+                        <td class="p-1.5 text-right border-r border-slate-200">
+                            <input type="number" min="0" step="any" value="${prod.rate || 0}"
+                                oninput="updateProductRate('${prod.id}', this.value)"
+                                onfocus="this.select()"
+                                class="matrix-rate-input w-full py-1 px-2 text-right text-sm font-medium text-slate-800 rounded-lg border border-slate-200 hover:border-slate-300 focus:border-indigo-500 focus:outline-none tabular-nums">
+                        </td>
+                        <td id="row-amt-${prod.id}" class="px-3 py-2 text-right font-bold text-slate-900 tabular-nums">
+                            ${formatCurrency(lineAmount)}
+                        </td>
+                        <td class="px-2 py-2 text-center no-print">
+                            <button onclick="deleteProduct('${prod.id}')" title="Delete Product"
+                                class="text-slate-300 hover:text-rose-600 transition p-1 rounded-lg">
+                                ✕
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            // 3. Render Footer Totals per Room
+            let totalAllUnits = 0;
+            const roomFootCells = proj.rooms.map(room => {
+                const roomSum = proj.products.reduce((acc, p) => acc + (Number(p.quantities[room.id]) || 0), 0);
+                totalAllUnits += roomSum;
+                return `<td id="col-total-${room.id}" class="px-2 py-2.5 text-center border-r border-slate-200 tabular-nums">${roomSum}</td>`;
+            }).join('');
+
+            tfoot.innerHTML = `
+                <tr>
+                    <td class="sticky left-0 z-10 bg-slate-100 px-3 py-2.5 border-r border-slate-200 text-slate-700 uppercase tracking-wider">
+                        Total Devices / Room
+                    </td>
+                    ${roomFootCells}
+                    <td id="grand-device-count" class="px-2.5 py-2.5 text-center bg-slate-200/70 text-slate-900 font-extrabold border-r border-slate-200 tabular-nums">
+                        ${totalAllUnits}
+                    </td>
+                    <td class="px-3 py-2.5 text-right border-r border-slate-200 text-slate-500">Subtotal</td>
+                    <td id="tfoot-subtotal" class="px-3 py-2.5 text-right font-extrabold text-slate-900 tabular-nums">₹0.00</td>
+                    <td class="no-print"></td>
+                </tr>
+            `;
+
+            recalculateTotals();
+        }
+
+        function updateCellQty(prodId, roomId, inputEl) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            const prod = proj.products.find(p => p.id === prodId);
+            if (!prod) return;
+
+            const val = Math.max(0, parseInt(inputEl.value, 10) || 0);
+            prod.quantities[roomId] = val;
+
+            // Update styling immediately without re-rendering whole table (keeps focus!)
+            if (val === 0) {
+                inputEl.classList.remove('text-indigo-700', 'font-bold', 'bg-indigo-50/40');
+                inputEl.classList.add('text-slate-400', 'zero-qty');
+            } else {
+                inputEl.classList.add('text-indigo-700', 'font-bold', 'bg-indigo-50/40');
+                inputEl.classList.remove('text-slate-400', 'zero-qty');
+            }
+
+            // Update row qty & amount
+            const rowQty = proj.products.find(p => p.id === prodId);
+            const sumRow = proj.rooms.reduce((acc, r) => acc + (Number(rowQty.quantities[r.id]) || 0), 0);
+            const rowQtyEl = document.getElementById(`row-qty-${prodId}`);
+            const rowAmtEl = document.getElementById(`row-amt-${prodId}`);
+            if (rowQtyEl) rowQtyEl.textContent = sumRow;
+            if (rowAmtEl) rowAmtEl.textContent = formatCurrency(sumRow * (Number(prod.rate) || 0));
+
+            // Update column room total
+            const colSum = proj.products.reduce((acc, p) => acc + (Number(p.quantities[roomId]) || 0), 0);
+            const colEl = document.getElementById(`col-total-${roomId}`);
+            if (colEl) colEl.textContent = colSum;
+
+            // Update grand device count
+            const allUnits = proj.products.reduce((acc, p) => {
+                return acc + proj.rooms.reduce((rAcc, r) => rAcc + (Number(p.quantities[r.id]) || 0), 0);
+            }, 0);
+            const grandDeviceEl = document.getElementById('grand-device-count');
+            if (grandDeviceEl) grandDeviceEl.textContent = allUnits;
+
+            proj.updatedAt = new Date().toISOString();
+            saveProjectsToStorage();
+            recalculateTotals();
+        }
+
+        function updateProductRate(prodId, value) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            const prod = proj.products.find(p => p.id === prodId);
+            if (!prod) return;
+
+            prod.rate = Math.max(0, parseFloat(value) || 0);
+            const sumRow = proj.rooms.reduce((acc, r) => acc + (Number(prod.quantities[r.id]) || 0), 0);
+            const rowAmtEl = document.getElementById(`row-amt-${prodId}`);
+            if (rowAmtEl) rowAmtEl.textContent = formatCurrency(sumRow * prod.rate);
+
+            proj.updatedAt = new Date().toISOString();
+            saveProjectsToStorage();
+            recalculateTotals();
+        }
+
+        function updateProductMeta(prodId, key, value) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            const prod = proj.products.find(p => p.id === prodId);
+            if (!prod) return;
+            prod[key] = value;
+            proj.updatedAt = new Date().toISOString();
+            saveProjectsToStorage();
+        }
+
+        function addRoom() {
+            const proj = getActiveProject();
+            if (!proj) return;
+
+            openModal({
+                title: 'Add New Room',
+                desc: 'Enter the name of the room or zone to add as a new column.',
+                showInput: true,
+                inputPlaceholder: 'e.g. Home Theater / Balcony / Study',
+                defaultValue: `Room ${proj.rooms.length + 1}`,
+                confirmText: 'Add Room',
+                onConfirm: (roomName) => {
+                    const newRoom = {
+                        id: generateId('room'),
+                        name: roomName.trim() || `Room ${proj.rooms.length + 1}`
+                    };
+                    proj.rooms.push(newRoom);
+                    proj.products.forEach(p => {
+                        p.quantities[newRoom.id] = 0;
+                    });
+                    proj.updatedAt = new Date().toISOString();
+                    saveProjectsToStorage();
+                    renderMatrix();
+                    showToast(`Added "${newRoom.name}"`);
+                }
+            });
+        }
+
+        function renameRoom(roomId, newName) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            const room = proj.rooms.find(r => r.id === roomId);
+            if (!room) return;
+            room.name = newName.trim() || room.name;
+            proj.updatedAt = new Date().toISOString();
+            saveProjectsToStorage();
+        }
+
+        function deleteRoom(roomId) {
+            const proj = getActiveProject();
+            if (!proj || proj.rooms.length <= 1) return;
+            const room = proj.rooms.find(r => r.id === roomId);
+
+            openModal({
+                title: `Remove "${room.name}"?`,
+                desc: 'This will remove the room column and its quantities from this quotation.',
+                showInput: false,
+                confirmText: 'Remove Room',
+                confirmDanger: true,
+                onConfirm: () => {
+                    proj.rooms = proj.rooms.filter(r => r.id !== roomId);
+                    proj.products.forEach(p => {
+                        delete p.quantities[roomId];
+                    });
+                    proj.updatedAt = new Date().toISOString();
+                    saveProjectsToStorage();
+                    renderMatrix();
+                    showToast('Room removed');
+                }
+            });
+        }
+
+        function addProduct() {
+            const proj = getActiveProject();
+            if (!proj) return;
+
+            openModal({
+                title: 'Add New IoT Product',
+                desc: 'Enter the device or accessory name to add to the BOQ.',
+                showInput: true,
+                inputPlaceholder: 'e.g. Smart Door Lock / IR Blaster / Sensor',
+                defaultValue: '',
+                confirmText: 'Add Product',
+                onConfirm: (prodName) => {
+                    const quantities = {};
+                    proj.rooms.forEach(r => { quantities[r.id] = 0; });
+
+                    proj.products.push({
+                        id: generateId('prod'),
+                        name: prodName.trim() || 'New IoT Device',
+                        description: '',
+                        rate: 0,
+                        quantities
+                    });
+                    proj.updatedAt = new Date().toISOString();
+                    saveProjectsToStorage();
+                    renderMatrix();
+                    showToast('Product added');
+                }
+            });
+        }
+
+        function deleteProduct(prodId) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            const prod = proj.products.find(p => p.id === prodId);
+            if (!prod) return;
+
+            openModal({
+                title: `Delete "${prod.name}"?`,
+                desc: 'Remove this product row from the quotation matrix?',
+                showInput: false,
+                confirmText: 'Delete Product',
+                confirmDanger: true,
+                onConfirm: () => {
+                    proj.products = proj.products.filter(p => p.id !== prodId);
+                    proj.updatedAt = new Date().toISOString();
+                    saveProjectsToStorage();
+                    renderMatrix();
+                    showToast('Product deleted');
+                }
+            });
+        }
+
+        function recalculateTotals() {
+            const proj = getActiveProject();
+            if (!proj) return;
+
+            let subtotal = 0;
+            proj.products.forEach(prod => {
+                const qtySum = proj.rooms.reduce((acc, r) => acc + (Number(prod.quantities[r.id]) || 0), 0);
+                subtotal += qtySum * (Number(prod.rate) || 0);
+            });
+
+            let discountAmt = 0;
+            if (proj.discountType === 'percent') {
+                discountAmt = subtotal * ((Number(proj.discountValue) || 0) / 100);
+            } else {
+                discountAmt = Number(proj.discountValue) || 0;
+            }
+            discountAmt = Math.min(discountAmt, subtotal);
+
+            const installAmt = Number(proj.installationCharge) || 0;
+            const taxable = Math.max(0, subtotal - discountAmt) + installAmt;
+            const gstPct = Number(proj.gstPercent) || 0;
+            const gstAmt = taxable * (gstPct / 100);
+            const grandTotal = taxable + gstAmt;
+
+            // Update DOM
+            const tfootSub = document.getElementById('tfoot-subtotal');
+            if (tfootSub) tfootSub.textContent = formatCurrency(subtotal);
+
+            document.getElementById('summary-subtotal').textContent = formatCurrency(subtotal);
+            document.getElementById('summary-discount-amount').textContent = `- ${formatCurrency(discountAmt)}`;
+            document.getElementById('summary-taxable').textContent = formatCurrency(taxable);
+            document.getElementById('summary-gst-amount').textContent = `+ ${formatCurrency(gstAmt)}`;
+            document.getElementById('summary-grand-total').textContent = formatCurrency(grandTotal);
+
+            // Print-only labels for clean output
+            document.getElementById('print-discount-label').textContent =
+                proj.discountValue > 0
+                    ? (proj.discountType === 'percent' ? `(${proj.discountValue}%)` : '(Flat)')
+                    : '';
+            document.getElementById('print-gst-label').textContent = `(${gstPct}%)`;
+        }
+
+        // =========================================================================
+        // CLEAN PRINT HANDLER (Suppresses Website Title & URL in Browser Header)
+        // =========================================================================
+        function triggerCleanPrint() {
+            const proj = getActiveProject();
+            const originalTitle = document.title;
+            // Temporarily set document.title to empty/clean quote name in case browser prints title
+            document.title = proj && proj.projectName ? proj.projectName : 'Quotation';
+            window.print();
+            setTimeout(() => {
+                document.title = originalTitle;
+            }, 500);
+        }
+
+        // =========================================================================
+        // MODAL & TOAST UTILITIES
+        // =========================================================================
+        let modalCallback = null;
+
+        function openModal({ title, desc, showInput, inputPlaceholder, defaultValue, confirmText, confirmDanger, onConfirm }) {
+            const backdrop = document.getElementById('modal-backdrop');
+            const titleEl = document.getElementById('modal-title');
+            const descEl = document.getElementById('modal-desc');
+            const inputWrapper = document.getElementById('modal-input-wrapper');
+            const inputEl = document.getElementById('modal-input');
+            const confirmBtn = document.getElementById('modal-confirm-btn');
+
+            titleEl.textContent = title;
+            descEl.textContent = desc;
+            confirmBtn.textContent = confirmText || 'Confirm';
+
+            if (confirmDanger) {
+                confirmBtn.className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 shadow-xs transition';
+            } else {
+                confirmBtn.className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs transition';
+            }
+
+            if (showInput) {
+                inputWrapper.classList.remove('hidden');
+                inputEl.placeholder = inputPlaceholder || '';
+                inputEl.value = defaultValue || '';
+            } else {
+                inputWrapper.classList.add('hidden');
+            }
+
+            modalCallback = onConfirm;
+            backdrop.classList.remove('hidden');
+            backdrop.classList.add('flex');
+
+            if (showInput) {
+                setTimeout(() => {
+                    inputEl.focus();
+                    inputEl.select();
+                }, 50);
+            }
+        }
+
+        function closeModal() {
+            const backdrop = document.getElementById('modal-backdrop');
+            backdrop.classList.add('hidden');
+            backdrop.classList.remove('flex');
+            modalCallback = null;
+        }
+
+        document.getElementById('modal-cancel-btn').addEventListener('click', closeModal);
+        document.getElementById('modal-confirm-btn').addEventListener('click', () => {
+            const val = document.getElementById('modal-input').value;
+            const cb = modalCallback;
+            closeModal();
+            if (cb) cb(val);
+        });
+        document.getElementById('modal-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                document.getElementById('modal-confirm-btn').click();
+            } else if (e.key === 'Escape') {
+                closeModal();
+            }
+        });
+
+        let toastTimer = null;
+        function showToast(message, icon = '✓') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = message;
+            document.getElementById('toast-icon').textContent = icon;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 2600);
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // =========================================================================
+        // INITIALIZE APP ON LOAD
+        // =========================================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            loadProjectsFromStorage();
+            renderProjectsGrid();
+        });
+    </script>
+</body>
+</html>
