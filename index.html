@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>IoT Home Automation Quotation Builder</title>
+    <title>Legrand IoT Smart Home Quotation Builder</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -35,7 +35,7 @@
             background: #94a3b8;
         }
 
-        /* Remove number input spinners for cleaner matrix cells */
+        /* Hide spin buttons on numeric inputs */
         input[type="number"]::-webkit-inner-spin-button,
         input[type="number"]::-webkit-outer-spin-button {
             -webkit-appearance: none;
@@ -45,26 +45,55 @@
             -moz-appearance: textfield;
         }
 
-        /* Print Media Styles: Suppresses Browser Header/Footer URL & Date/Time */
+        /* Print Preview Mode (Screen simulation of printed bill) */
+        body.preview-mode .no-print,
+        body.preview-mode .editor-only {
+            display: none !important;
+        }
+        body.preview-mode .preview-only-banner {
+            display: flex !important;
+        }
+        body.preview-mode .bill-section-2 {
+            display: block !important;
+        }
+        body.preview-mode input,
+        body.preview-mode textarea,
+        body.preview-mode select {
+            border-color: transparent !important;
+            background: transparent !important;
+            pointer-events: none;
+            resize: none;
+        }
+        body.preview-mode .matrix-qty-input {
+            text-align: center !important;
+        }
+        body.preview-mode .zero-qty {
+            color: #94a3b8 !important;
+        }
+
+        /* Print Media Styles: Suppress Browser Header/Footer (URL, Date & Time) */
         @media print {
             @page {
-                size: A4 landscape;
+                size: A4 portrait;
                 margin: 0mm;
             }
 
             html, body {
                 background-color: #ffffff !important;
                 margin: 0 !important;
-                padding: 10mm 12mm !important;
+                padding: 11mm 13mm !important;
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
                 width: 100% !important;
             }
 
-            .no-print {
+            .no-print,
+            .editor-only,
+            .preview-only-banner {
                 display: none !important;
             }
 
+            .bill-section-2,
             .print-only {
                 display: block !important;
             }
@@ -78,7 +107,6 @@
                 width: 100% !important;
             }
 
-            /* Clean inputs to look like printed text */
             input, textarea, select {
                 border: none !important;
                 background: transparent !important;
@@ -91,33 +119,26 @@
 
             .matrix-qty-input {
                 text-align: center !important;
-                padding: 2px 0 !important;
+                padding: 1px 0 !important;
             }
 
-            .matrix-rate-input {
-                text-align: right !important;
+            .zero-qty {
+                color: #94a3b8 !important;
             }
 
-            /* Ensure table doesn't clip horizontally on print */
             .table-wrapper {
                 overflow: visible !important;
             }
 
             table {
                 width: 100% !important;
-                font-size: 10px !important;
+                font-size: 9.5px !important;
             }
 
             th, td {
-                padding: 4px 5px !important;
+                padding: 3.5px 5px !important;
             }
 
-            /* Hide zero quantities subtly or keep crisp */
-            .zero-qty {
-                color: #94a3b8 !important;
-            }
-
-            /* Avoid page break inside summary or signatures */
             .avoid-break {
                 break-inside: avoid;
                 page-break-inside: avoid;
@@ -131,68 +152,152 @@
     <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none no-print">
         <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm font-medium border border-slate-700">
             <span id="toast-icon" class="text-emerald-400">✓</span>
-            <span id="toast-message">Action completed</span>
+            <span id="toast-message">Saved</span>
+        </div>
+    </div>
+
+    <!-- Print Preview Exit Banner -->
+    <div class="preview-only-banner hidden sticky top-0 z-40 bg-slate-900 text-white px-6 py-3 items-center justify-between shadow-md">
+        <div class="flex items-center gap-2 text-sm">
+            <span class="px-2 py-0.5 rounded bg-red-600 text-xs font-bold uppercase">Bill Preview</span>
+            <span>Discounts and editing controls are hidden exactly as they will appear on the printed quotation.</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <button onclick="triggerCleanPrint()" class="px-4 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition">
+                Print / Save PDF
+            </button>
+            <button onclick="togglePreviewMode(false)" class="px-4 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold transition">
+                Exit Preview
+            </button>
         </div>
     </div>
 
     <!-- Custom Modal Dialog (Replaces alert/confirm/prompt) -->
     <div id="modal-backdrop" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4 no-print">
-        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6 transform transition-all">
-            <h3 id="modal-title" class="text-lg font-bold text-slate-900 mb-2">Create New Project</h3>
-            <p id="modal-desc" class="text-sm text-slate-500 mb-4">Enter a project title to organize your IoT quotation.</p>
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full p-6">
+            <h3 id="modal-title" class="text-lg font-bold text-slate-900 mb-1.5">Modal Title</h3>
+            <p id="modal-desc" class="text-sm text-slate-500 mb-4">Modal description.</p>
             <div id="modal-input-wrapper" class="mb-5">
-                <input type="text" id="modal-input" placeholder="e.g. 4BHK Smart Residence - Villa 12" 
-                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm font-medium text-slate-900">
+                <input type="text" id="modal-input" placeholder=""
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-red-600 focus:border-red-600 text-sm font-medium text-slate-900">
             </div>
             <div class="flex justify-end gap-2.5">
                 <button id="modal-cancel-btn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition">
                     Cancel
                 </button>
-                <button id="modal-confirm-btn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs transition">
-                    Create Project
+                <button id="modal-confirm-btn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-red-600 text-white hover:bg-red-700 transition">
+                    Confirm
                 </button>
             </div>
         </div>
     </div>
 
     <!-- ===================================================================== -->
-    <!-- VIEW 1: PROJECTS DASHBOARD (LANDING VIEW)                             -->
+    <!-- PRICELIST MANAGER MODAL                                               -->
+    <!-- ===================================================================== -->
+    <div id="pricelist-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-900">Legrand IoT Pricelist Catalog</h3>
+                    <p class="text-xs text-slate-500">Edit Cat. Codes and Unit MRPs (₹) per Series & Color. Changes save automatically.</p>
+                </div>
+                <button onclick="closePricelistModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition">
+                    ✕
+                </button>
+            </div>
+
+            <!-- Series / Color Filter Tabs inside Pricelist Modal -->
+            <div class="px-6 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-white">
+                <div class="flex flex-wrap items-center gap-2">
+                    <label class="text-xs font-semibold text-slate-500">Series:</label>
+                    <select id="pl-modal-series" onchange="onPricelistModalSeriesChange()"
+                        class="px-3 py-1.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-600">
+                    </select>
+
+                    <label class="text-xs font-semibold text-slate-500 ml-2">Color:</label>
+                    <select id="pl-modal-color" onchange="renderPricelistTable()"
+                        class="px-3 py-1.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-600">
+                    </select>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="addCatalogItemPrompt()" class="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+                        + Add Product to Catalog
+                    </button>
+                    <button onclick="resetDefaultPricelist()" class="px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-600 text-xs font-medium transition">
+                        Reset Defaults
+                    </button>
+                </div>
+            </div>
+
+            <!-- Editable Pricelist Table -->
+            <div class="flex-1 overflow-y-auto p-6">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="border-b-2 border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-500">
+                            <th class="py-2.5 px-3">Product Name</th>
+                            <th class="py-2.5 px-3">Cat. Code</th>
+                            <th class="py-2.5 px-3 text-right">Unit MRP (₹)</th>
+                            <th class="py-2.5 px-3 text-center w-16">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pl-modal-tbody" class="divide-y divide-slate-100 text-sm">
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+                <span class="text-xs text-slate-500">Tip: Updating an MRP here will automatically reflect when switching Series/Color or syncing rates.</span>
+                <div class="flex items-center gap-2">
+                    <button onclick="syncActiveProjectRatesFromCatalog(); closePricelistModal();" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition">
+                        Apply Rates & Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: PROJECTS WORKSPACE (LANDING VIEW)                             -->
     <!-- ===================================================================== -->
     <div id="projects-view" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <!-- Dashboard Header -->
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-8 border-b border-slate-200">
-            <div>
-                <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/>
-                        </svg>
-                    </div>
-                    <h1 class="text-2xl font-bold text-slate-900 tracking-tight">IoT Quotation Studio</h1>
+        <!-- Header -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
+            <div class="flex items-center gap-4">
+                <!-- Clean Legrand Wordmark -->
+                <div id="dashboard-logo-container" class="shrink-0"></div>
+                <div class="h-8 w-px bg-slate-200 hidden sm:block"></div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">IoT Quotation Projects</h1>
+                    <p class="text-xs sm:text-sm text-slate-500">Create, manage, and print smart home automation BOQs</p>
                 </div>
-                <p class="text-sm text-slate-500 mt-1">Manage home automation BOQs, room matrices, and client proposals locally.</p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
-                <!-- Export JSON Backup -->
-                <button onclick="exportProjectsJSON()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 transition shadow-2xs" title="Download backup of all projects">
+                <button onclick="openPricelistModal()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 transition">
+                    <svg class="w-4 h-4 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                    </svg>
+                    <span>Pricelist Catalog</span>
+                </button>
+
+                <button onclick="exportProjectsJSON()" class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 transition" title="Export backup JSON">
                     <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
                     </svg>
-                    <span>Export Backup</span>
+                    <span>Backup</span>
                 </button>
 
-                <!-- Import JSON Backup -->
-                <label class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 transition shadow-2xs cursor-pointer" title="Restore projects from JSON file">
+                <label class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium flex items-center gap-2 transition cursor-pointer" title="Import backup JSON">
                     <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
                     </svg>
-                    <span>Import</span>
-                    <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importProjectsJSON(event)">
+                    <span>Restore</span>
+                    <input type="file" accept=".json" class="hidden" onchange="importProjectsJSON(event)">
                 </label>
 
-                <!-- Create New Project Button -->
-                <button onclick="promptNewProject()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold flex items-center gap-2 shadow-sm transition">
+                <button onclick="promptNewProject()" class="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold flex items-center gap-2 shadow-xs transition">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
                     </svg>
@@ -201,40 +306,30 @@
             </div>
         </div>
 
-        <!-- Search & Stats Bar -->
+        <!-- Search & LocalStorage Status Bar -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 my-6">
             <div class="relative max-w-sm w-full">
                 <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                 </svg>
-                <input type="text" id="project-search" oninput="renderProjectsGrid()" placeholder="Search by project or client name..." 
-                    class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <input type="text" id="project-search" oninput="renderProjectsGrid()" placeholder="Search project, client, or quote #..."
+                    class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-red-600">
             </div>
             <div class="text-xs font-medium text-slate-500 flex items-center gap-2">
                 <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span id="storage-status-text">Saved automatically in browser storage</span>
+                <span>Auto-saved in browser storage</span>
             </div>
         </div>
 
         <!-- Projects Grid -->
-        <div id="projects-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            <!-- Dynamically populated project cards -->
-        </div>
+        <div id="projects-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
 
-        <!-- Empty State (Shown when 0 projects exist) -->
+        <!-- Empty State -->
         <div id="projects-empty-state" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center max-w-lg mx-auto mt-8">
-            <div class="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-4">
-                <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                </svg>
-            </div>
             <h3 class="text-lg font-bold text-slate-900 mb-1">No Quotation Projects Yet</h3>
-            <p class="text-sm text-slate-500 mb-6">Create your first IoT automation project with pre-configured rooms and core devices ready for pricing.</p>
-            <button onclick="promptNewProject()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-                </svg>
-                <span>Create First Project</span>
+            <p class="text-sm text-slate-500 mb-6">Create a new project to start building a room-wise Legrand IoT quotation.</p>
+            <button onclick="promptNewProject()" class="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold inline-flex items-center gap-2 transition">
+                <span>+ Create New Project</span>
             </button>
         </div>
     </div>
@@ -244,9 +339,10 @@
     <!-- VIEW 2: QUOTATION BUILDER EDITOR                                      -->
     <!-- ===================================================================== -->
     <div id="builder-view" class="hidden flex-1 flex flex-col">
-        <!-- Sticky Top Action Bar (Hidden in Print) -->
+        <!-- Top Action Bar (Hidden in Print & Preview) -->
         <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200 px-4 sm:px-6 py-3 no-print">
             <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+                <!-- Left: Back + Project Name -->
                 <div class="flex items-center gap-3">
                     <button onclick="backToProjects()" class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-sm font-medium flex items-center gap-1.5 transition">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -254,220 +350,254 @@
                         </svg>
                         <span>Projects</span>
                     </button>
-                    <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <input type="text" id="builder-project-title" oninput="updateProjectField('projectName', this.value)" 
-                                class="font-bold text-slate-900 text-base sm:text-lg bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none px-1 py-0.5 rounded-xs"
-                                placeholder="Project Name">
-                        </div>
-                    </div>
+                    <input type="text" id="builder-project-title" oninput="updateProjectField('projectName', this.value)"
+                        class="font-bold text-slate-900 text-base sm:text-lg bg-transparent border-b border-transparent hover:border-slate-300 focus:border-red-600 focus:outline-none px-1.5 py-0.5"
+                        placeholder="Project Name">
                 </div>
 
-                <div class="flex items-center gap-3">
-                    <!-- Auto-save badge -->
-                    <span id="autosave-indicator" class="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                <!-- Right: Pricelist, Preview, Print -->
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <span id="autosave-indicator" class="hidden xl:inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                        All changes saved locally
+                        Saved
                     </span>
 
-                    <!-- Print / Export PDF Button -->
-                    <div class="flex flex-col items-end">
-                        <button onclick="triggerCleanPrint()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center gap-2 shadow-xs transition">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
-                            </svg>
-                            <span>Print / Save PDF</span>
-                        </button>
-                    </div>
+                    <button onclick="openPricelistModal()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium transition">
+                        Manage Pricelist
+                    </button>
+
+                    <button onclick="togglePreviewMode(true)" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-semibold transition">
+                        Bill / Print Preview
+                    </button>
+
+                    <button onclick="triggerCleanPrint()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-xs transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                        </svg>
+                        <span>Print / PDF</span>
+                    </button>
                 </div>
-            </div>
-            <!-- Subtle print tip banner -->
-            <div class="max-w-[1440px] mx-auto mt-1.5 flex justify-end">
-                <p class="text-[11px] text-slate-400">
-                    Tip: Clean borderless print is enabled. If your browser still shows URL/Date, uncheck <strong class="font-medium text-slate-500">"Headers and footers"</strong> in More settings.
-                </p>
             </div>
         </header>
 
-        <!-- Main Quotation Sheet Container -->
-        <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 print-container">
-            <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-8 print-container">
-                
-                <!-- 1. QUOTATION HEADER & CLIENT / COMPANY DETAILS -->
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-6 border-b border-slate-200">
-                    <!-- Left: Company / System Integrator Details -->
-                    <div class="lg:col-span-6 space-y-2">
-                        <div class="inline-block px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-xs font-bold uppercase tracking-wider mb-1">
-                            IoT Smart Home Automation Proposal
-                        </div>
-                        <input type="text" id="field-companyName" oninput="updateProjectField('companyName', this.value)"
-                            placeholder="Your Company / Integrator Name"
-                            class="w-full text-xl font-bold text-slate-900 placeholder:text-slate-300 border border-transparent hover:border-slate-200 focus:border-indigo-500 rounded-lg px-2 py-1 focus:outline-none">
-                        <textarea id="field-companyAddress" rows="2" oninput="updateProjectField('companyAddress', this.value)"
-                            placeholder="Company Address, GSTIN, Contact Phone & Email"
-                            class="w-full text-xs text-slate-600 placeholder:text-slate-300 border border-transparent hover:border-slate-200 focus:border-indigo-500 rounded-lg px-2 py-1 focus:outline-none"></textarea>
+        <!-- Configuration Toolbar: Series, Color, Master & Individual Discount (Hidden in Print & Preview) -->
+        <div class="bg-slate-100/80 border-b border-slate-200 px-4 sm:px-6 py-3 no-print">
+            <div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-4">
+                <!-- Series & Color Selectors -->
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
+                        <label for="select-series" class="text-xs font-bold uppercase tracking-wider text-slate-500">Switch Series:</label>
+                        <select id="select-series" onchange="onSeriesChange(this.value)"
+                            class="text-sm font-bold text-slate-900 bg-transparent focus:outline-none cursor-pointer">
+                        </select>
                     </div>
 
-                    <!-- Right: Client & Quote Metadata -->
-                    <div class="lg:col-span-6 bg-slate-50/70 rounded-xl p-4 border border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div class="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
+                        <label for="select-color" class="text-xs font-bold uppercase tracking-wider text-slate-500">Color:</label>
+                        <select id="select-color" onchange="onColorChange(this.value)"
+                            class="text-sm font-bold text-slate-900 bg-transparent focus:outline-none cursor-pointer">
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Discount Controls (Hidden on Bill/Print) -->
+                <div class="flex flex-wrap items-center gap-3 bg-white px-3.5 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
+                    <div id="master-discount-wrapper" class="flex items-center gap-2">
+                        <label for="input-master-discount" class="text-xs font-bold uppercase tracking-wider text-slate-600">Master Discount (%):</label>
+                        <input type="number" id="input-master-discount" min="0" max="100" step="any"
+                            oninput="onMasterDiscountChange(this.value)"
+                            onfocus="this.select()"
+                            class="w-20 px-2.5 py-1 rounded-lg border border-slate-300 text-right text-sm font-bold text-red-600 focus:outline-none focus:ring-2 focus:ring-red-600 tabular-nums">
+                    </div>
+
+                    <div class="h-5 w-px bg-slate-200"></div>
+
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                        <input type="checkbox" id="toggle-individual-discount" onchange="onToggleIndividualDiscount(this.checked)"
+                            class="w-4 h-4 rounded-sm text-red-600 focus:ring-red-600 border-slate-300">
+                        <span class="text-xs font-semibold text-slate-700">Individual Product Discount</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Quotation Sheet -->
+        <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 print-container">
+            <div class="bg-white rounded-2xl shadow-xs border border-slate-200 p-5 sm:p-8 print-container">
+
+                <!-- 1. QUOTATION HEADER: LEGRAND LOGO, EXACT OFFICE ADDRESS & CLIENT BLOCK -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 pb-5 border-b-2 border-slate-900">
+                    <!-- Left: Legrand Logo & Exact Office Address -->
+                    <div class="lg:col-span-6 flex flex-col justify-between space-y-3">
+                        <div class="flex items-center gap-4">
+                            <div id="sheet-logo-container"></div>
+                            <!-- Discreet Logo Upload / Reset (Editor only) -->
+                            <div class="no-print flex items-center gap-1.5">
+                                <label class="text-[11px] font-medium text-slate-400 hover:text-slate-700 underline cursor-pointer" title="Upload your own Legrand logo image">
+                                    Replace Logo
+                                    <input type="file" accept="image/*" class="hidden" onchange="handleCustomLogoUpload(event)">
+                                </label>
+                                <button id="reset-logo-btn" onclick="resetCustomLogo()" class="hidden text-[11px] text-rose-500 hover:underline ml-1">
+                                    (Reset)
+                                </button>
+                            </div>
+                        </div>
+
                         <div>
-                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Client Name</label>
+                            <p class="text-xs sm:text-sm font-medium text-slate-700 leading-snug max-w-md">
+                                A-101/102, Mondeal Heights, Near Novotel Hotel, Iscon Cross Road, Satellite, Ahmedabad - 380015
+                            </p>
+                        </div>
+
+                        <!-- Selected Series & Finish Pill on Bill -->
+                        <div class="pt-1 flex flex-wrap items-center gap-2">
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800">
+                                Series: <span id="bill-series-display" class="text-red-600">Myrius</span>
+                            </span>
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 border border-slate-200 text-xs font-bold text-slate-800">
+                                Color / Finish: <span id="bill-color-display" class="text-slate-900">White</span>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Right: Client & Quotation Metadata (Blank client fields by default) -->
+                    <div class="lg:col-span-6 bg-slate-50/70 rounded-xl p-4 border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Client Name</label>
                             <input type="text" id="field-clientName" oninput="updateProjectField('clientName', this.value)"
                                 placeholder="Enter Client Name"
-                                class="w-full text-sm font-semibold text-slate-900 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                class="w-full text-sm font-bold text-slate-900 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-red-600">
                         </div>
                         <div>
-                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Quote Ref / Number</label>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Quotation No.</label>
                             <input type="text" id="field-quoteNumber" oninput="updateProjectField('quoteNumber', this.value)"
-                                placeholder="e.g. QT-2026-001"
-                                class="w-full text-sm font-medium text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                placeholder="LEG/AMD/2026/001"
+                                class="w-full text-sm font-semibold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-red-600">
                         </div>
                         <div>
-                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Client Phone / Email</label>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Contact No. / Email</label>
                             <input type="text" id="field-clientContact" oninput="updateProjectField('clientContact', this.value)"
                                 placeholder="Enter Phone or Email"
-                                class="w-full text-sm text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                class="w-full text-sm text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-red-600">
                         </div>
                         <div>
-                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Date</label>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Date</label>
                             <input type="date" id="field-quoteDate" oninput="updateProjectField('quoteDate', this.value)"
-                                class="w-full text-sm text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                class="w-full text-sm text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-red-600">
                         </div>
                         <div class="sm:col-span-2">
-                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-0.5">Site / Property Address</label>
+                            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Site Address</label>
                             <input type="text" id="field-siteAddress" oninput="updateProjectField('siteAddress', this.value)"
-                                placeholder="Enter Site Address / Apartment / Villa Details"
-                                class="w-full text-sm text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                placeholder="Enter Site / Project Address"
+                                class="w-full text-sm text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-red-600">
                         </div>
                     </div>
                 </div>
 
-                <!-- 2. MATRIX CONTROLS BAR (Hidden in Print) -->
-                <div class="flex flex-wrap items-center justify-between gap-3 py-4 no-print">
+                <!-- 2. MATRIX ACTION BAR (Add Room / Add Product - Editor Only) -->
+                <div class="flex flex-wrap items-center justify-between gap-3 py-3.5 no-print">
                     <div class="flex items-center gap-2">
-                        <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wider">Room-Wise Bill of Quantities (BOQ)</h2>
-                        <span id="matrix-summary-badge" class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full">
+                        <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Section 1: Room-Wise Switch Summary Matrix</h2>
+                        <span id="matrix-badge" class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full">
                             8 Rooms • 6 Products
                         </span>
                     </div>
+
                     <div class="flex flex-wrap items-center gap-2">
-                        <button onclick="addRoom()" class="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold flex items-center gap-1.5 transition border border-indigo-200/70">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-                            </svg>
-                            Add Room Column
+                        <button onclick="addRoom()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition">
+                            <span>+ Add Room</span>
                         </button>
-                        <button onclick="addProduct()" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold flex items-center gap-1.5 transition border border-emerald-200/70">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
-                            </svg>
-                            Add Product Row
-                        </button>
+
+                        <!-- Add Product from Catalog Dropdown -->
+                        <div class="flex items-center gap-1.5">
+                            <select id="add-product-catalog-select"
+                                class="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-red-600">
+                            </select>
+                            <button onclick="addSelectedCatalogProduct()" class="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold transition">
+                                + Add Product Column
+                            </button>
+                        </div>
                     </div>
                 </div>
 
-                <!-- 3. INTERACTIVE ROOM-BY-ROOM QUOTATION MATRIX -->
-                <div class="table-wrapper overflow-x-auto rounded-xl border border-slate-200">
+                <!-- SECTION 1 TITLE (Visible on Bill Preview & Print) -->
+                <div class="hidden print-only preview-only-banner pt-4 pb-2">
+                    <h2 class="text-xs font-extrabold text-slate-900 uppercase tracking-wider">1. Room-Wise Switch Summary</h2>
+                </div>
+
+                <!-- 3. SECTION 1 TABLE: ROOMS IN SINGLE LEFT COLUMN, PRODUCTS IN SINGLE TOP ROW -->
+                <div class="table-wrapper overflow-x-auto rounded-xl border border-slate-300">
                     <table class="w-full border-collapse text-left">
-                        <thead id="matrix-thead" class="bg-slate-900 text-white text-xs uppercase tracking-wider">
-                            <!-- Dynamically rendered header columns -->
-                        </thead>
-                        <tbody id="matrix-tbody" class="divide-y divide-slate-200 text-sm">
-                            <!-- Dynamically rendered product rows -->
-                        </tbody>
-                        <tfoot id="matrix-tfoot" class="bg-slate-50 font-semibold text-slate-800 border-t-2 border-slate-300 text-xs">
-                            <!-- Dynamically rendered room column totals -->
-                        </tfoot>
+                        <thead id="matrix-thead"></thead>
+                        <tbody id="matrix-tbody" class="divide-y divide-slate-200 text-sm"></tbody>
+                        <tfoot id="matrix-tfoot"></tfoot>
                     </table>
                 </div>
 
-                <!-- 4. FINANCIAL SUMMARY & TERMS -->
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-8 avoid-break">
-                    <!-- Left: Terms & Conditions / Notes -->
-                    <div class="lg:col-span-7 flex flex-col justify-between">
-                        <div>
-                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Terms, Conditions & Installation Notes</label>
-                            <textarea id="field-terms" rows="5" oninput="updateProjectField('terms', this.value)"
-                                class="w-full text-xs leading-relaxed text-slate-600 bg-slate-50/70 border border-slate-200 rounded-xl p-3.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
-                        </div>
+                <!-- 4. SECTION 2: COMMERCIAL QUOTATION SUMMARY (Shown on Bill Preview & Print, plus live reference in Editor) -->
+                <div class="bill-section-2 mt-6 avoid-break">
+                    <div class="flex items-center justify-between pb-2">
+                        <h2 class="text-xs font-extrabold text-slate-900 uppercase tracking-wider">2. Commercial Quotation Summary</h2>
+                        <span class="text-[11px] font-medium text-slate-500 no-print">Bill View Table (MRP, Discount % &amp; Cat. Code hidden)</span>
+                    </div>
+                    <div class="overflow-x-auto rounded-xl border border-slate-300">
+                        <table class="w-full border-collapse text-left">
+                            <thead>
+                                <tr class="bg-slate-900 text-white text-xs font-bold uppercase tracking-wider">
+                                    <th class="px-3 py-2.5 w-16 text-center border-r border-slate-700">Sr. No.</th>
+                                    <th class="px-3 py-2.5 border-r border-slate-700">Product</th>
+                                    <th class="px-3 py-2.5 w-24 text-center border-r border-slate-700">Quantity</th>
+                                    <th class="px-3 py-2.5 w-36 text-right border-r border-slate-700">Unit Rate (₹)</th>
+                                    <th class="px-3 py-2.5 w-40 text-right">Total Net Value (₹)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="commercial-summary-tbody" class="divide-y divide-slate-200 text-xs sm:text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
 
-                        <!-- Authorized Signatory Block (Visible especially cleanly in print) -->
-                        <div class="grid grid-cols-2 gap-8 mt-8 pt-6 border-t border-slate-200">
-                            <div>
-                                <div class="h-10"></div>
-                                <div class="border-t border-slate-400 pt-1.5 text-xs font-medium text-slate-600">Client Acceptance Signature</div>
-                            </div>
-                            <div>
-                                <div class="h-10"></div>
-                                <div class="border-t border-slate-400 pt-1.5 text-xs font-medium text-slate-600">Authorized Signatory</div>
-                            </div>
-                        </div>
+                <!-- 5. BOTTOM SECTION: TERMS & CONDITIONS, TOTALS BOX & AUTHORIZED SIGNATORY -->
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 mt-6 avoid-break">
+                    <!-- Left: Exact Terms & Conditions -->
+                    <div class="lg:col-span-7">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800 mb-2">Terms &amp; Conditions</h3>
+                        <textarea id="field-terms" rows="10" oninput="updateProjectField('terms', this.value)"
+                            class="w-full text-xs leading-relaxed text-slate-700 bg-slate-50/70 border border-slate-200 rounded-xl p-3.5 focus:outline-none focus:ring-2 focus:ring-red-600"></textarea>
                     </div>
 
-                    <!-- Right: Financial Calculation Card -->
-                    <div class="lg:col-span-5">
-                        <div class="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-3.5">
-                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 pb-2 border-b border-slate-200">Commercial Summary</h3>
-                            
-                            <!-- Subtotal -->
+                    <!-- Right: Commercial Summary (NO Discount shown) & Authorized Signatory -->
+                    <div class="lg:col-span-5 flex flex-col justify-between">
+                        <div class="bg-slate-50 rounded-2xl border border-slate-200 p-5 space-y-3">
                             <div class="flex items-center justify-between text-sm">
-                                <span class="text-slate-600 font-medium">Equipment Subtotal</span>
+                                <span class="text-slate-600 font-medium">Sub-Total (Net Excl. GST)</span>
                                 <span id="summary-subtotal" class="font-bold text-slate-900 tabular-nums">₹0.00</span>
                             </div>
 
-                            <!-- Optional Discount -->
-                            <div class="flex items-center justify-between gap-2 text-sm">
+                            <div class="flex items-center justify-between text-sm">
                                 <div class="flex items-center gap-1.5">
-                                    <span class="text-slate-600">Discount</span>
-                                    <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden no-print">
-                                        <input type="number" id="field-discountValue" min="0" step="any" oninput="updateDiscount('value', this.value)"
-                                            class="w-16 px-2 py-1 text-xs font-semibold text-right focus:outline-none">
-                                        <select id="field-discountType" onchange="updateDiscount('type', this.value)"
-                                            class="bg-slate-100 text-xs font-semibold px-1.5 py-1 border-l border-slate-200 focus:outline-none">
-                                            <option value="percent">%</option>
-                                            <option value="flat">₹</option>
-                                        </select>
-                                    </div>
-                                    <span id="print-discount-label" class="hidden print-only text-xs text-slate-500"></span>
+                                    <span class="text-slate-600 font-medium">GST @ 18%</span>
                                 </div>
-                                <span id="summary-discount-amount" class="font-medium text-rose-600 tabular-nums">- ₹0.00</span>
+                                <span id="summary-gst" class="font-semibold text-slate-800 tabular-nums">₹0.00</span>
                             </div>
 
-                            <!-- Installation / Commissioning Charges (Optional) -->
-                            <div class="flex items-center justify-between gap-2 text-sm">
-                                <span class="text-slate-600">Installation & Commissioning (₹)</span>
-                                <input type="number" id="field-installationCharge" min="0" step="any" oninput="updateProjectField('installationCharge', parseFloat(this.value) || 0)"
-                                    class="w-28 bg-white border border-slate-200 rounded-lg px-2.5 py-1 text-right text-sm font-medium text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                            </div>
-
-                            <!-- Taxable Value -->
-                            <div class="flex items-center justify-between text-sm pt-2 border-t border-slate-200/80">
-                                <span class="text-slate-700 font-medium">Taxable Amount</span>
-                                <span id="summary-taxable" class="font-semibold text-slate-900 tabular-nums">₹0.00</span>
-                            </div>
-
-                            <!-- GST % -->
-                            <div class="flex items-center justify-between gap-2 text-sm">
-                                <div class="flex items-center gap-1.5">
-                                    <span class="text-slate-600">GST</span>
-                                    <div class="inline-flex items-center bg-white border border-slate-200 rounded-lg px-2 py-0.5 no-print">
-                                        <input type="number" id="field-gstPercent" min="0" max="100" step="any" oninput="updateProjectField('gstPercent', parseFloat(this.value) || 0)"
-                                            class="w-12 text-xs font-semibold text-right focus:outline-none">
-                                        <span class="text-xs text-slate-500 ml-0.5">%</span>
-                                    </div>
-                                    <span id="print-gst-label" class="hidden print-only text-xs text-slate-500"></span>
-                                </div>
-                                <span id="summary-gst-amount" class="font-medium text-slate-800 tabular-nums">+ ₹0.00</span>
-                            </div>
-
-                            <!-- Grand Total -->
-                            <div class="flex items-center justify-between pt-3.5 border-t-2 border-slate-900">
+                            <div class="flex items-center justify-between pt-3 border-t-2 border-slate-900">
                                 <div>
-                                    <span class="text-base font-bold text-slate-900 block">Grand Total</span>
-                                    <span class="text-[11px] text-slate-500">Inclusive of applicable taxes</span>
+                                    <span class="text-base font-extrabold text-slate-900 block">Grand Total</span>
+                                    <span class="text-[11px] text-slate-500">Inclusive of 18% GST</span>
                                 </div>
-                                <span id="summary-grand-total" class="text-xl font-extrabold text-indigo-700 tabular-nums">₹0.00</span>
+                                <span id="summary-grand-total" class="text-xl font-extrabold text-red-600 tabular-nums">₹0.00</span>
+                            </div>
+                        </div>
+
+                        <!-- Authorized Signatory: For, Legrand / Krish Sadhu -->
+                        <div class="mt-8 pt-4 flex justify-end">
+                            <div class="text-right min-w-[210px]">
+                                <p class="text-xs font-bold text-slate-800">For, Legrand</p>
+                                <div class="h-11"></div>
+                                <div class="border-t border-slate-800 pt-1.5">
+                                    <p class="text-sm font-bold text-slate-900">Krish Sadhu</p>
+                                    <p class="text-[11px] text-slate-500">Authorized Signatory</p>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -479,13 +609,12 @@
 
     <script>
         // =========================================================================
-        // STATE & PERSISTENCE ARCHITECTURE (localStorage)
+        // 1. STORAGE KEYS, CONSTANTS & DEFAULT LEGRAND CATALOG
         // =========================================================================
-        const STORAGE_KEY = 'iot_quotation_studio_projects_v1';
-        let projects = [];
-        let activeProjectId = null;
+        const PROJECTS_STORAGE_KEY = 'legrand_iot_projects_v3';
+        const CATALOG_STORAGE_KEY = 'legrand_iot_catalog_v3';
+        const LOGO_STORAGE_KEY = 'legrand_custom_logo_v3';
 
-        // Default rooms requested by user
         const DEFAULT_ROOMS = [
             'Foyer',
             'Living Room',
@@ -497,128 +626,372 @@
             'Bedroom 4'
         ];
 
-        // Default products requested by user (Gateway has 1 qty in Living Room)
-        function createDefaultProducts(roomIds) {
-            // roomIds[1] corresponds to 'Living Room'
-            const livingRoomId = roomIds[1];
-            const makeQtyMap = (livingQty = 0) => {
-                const map = {};
-                roomIds.forEach(rId => {
-                    map[rId] = (rId === livingRoomId) ? livingQty : 0;
-                });
-                return map;
-            };
+        const DEFAULT_CORE_PRODUCT_NAMES = [
+            'Gateway',
+            'On/Off Switch',
+            'Dimmer Switch',
+            'Fan Control',
+            'Curtain',
+            '4 Scene Switch'
+        ];
 
-            return [
-                {
-                    id: generateId('prod'),
-                    name: 'Gateway',
-                    description: 'Smart Home Central Automation Hub / Controller',
-                    rate: 0,
-                    quantities: makeQtyMap(1) // 1 quantity in Living Room
-                },
-                {
-                    id: generateId('prod'),
-                    name: 'On/Off Switch',
-                    description: 'Smart Relay Switch Module for Lighting / Loads',
-                    rate: 0,
-                    quantities: makeQtyMap(0)
-                },
-                {
-                    id: generateId('prod'),
-                    name: 'Dimmer Switch',
-                    description: 'Phase-Cut / Trailing Edge Smart Dimmer Module',
-                    rate: 0,
-                    quantities: makeQtyMap(0)
-                },
-                {
-                    id: generateId('prod'),
-                    name: 'Fan Control',
-                    description: 'Smart Speed Regulator Module for Ceiling Fan',
-                    rate: 0,
-                    quantities: makeQtyMap(0)
-                },
-                {
-                    id: generateId('prod'),
-                    name: 'Curtain',
-                    description: 'Smart Motorized Curtain / Blind Controller Module',
-                    rate: 0,
-                    quantities: makeQtyMap(0)
-                },
-                {
-                    id: generateId('prod'),
-                    name: '4 Scene Switch',
-                    description: '4-Button Programmable Wireless / Wired Scene Keypad',
-                    rate: 0,
-                    quantities: makeQtyMap(0)
-                }
-            ];
+        const EXACT_TERMS_AND_CONDITIONS = `Price: FOR - At (Ahmedabad)
+Freight Extra @ Actuals
+Delivery: 3/4 weeks from the date of receipt of confirm PO
+Payment: 50% Advance & 50% at the time of delivery
+GST at actual @ 18%
+Price Validity - 15 days
+Installation will be done by Legrand Authorised System Integrator only
+Phase cut driver for dimmable lights & curtain motors to be arranged by customer only
+Maximum Load carrying capacity of ON/OFF Switch = 100W
+Maximum load carrying capacity of Dimming switch = 120W`;
+
+        const SERIES_COLOR_MAP = {
+            'Myrius': ['White', 'Charcoal Grey'],
+            'Arteor': ['White', 'Magnesium', 'Champagne'],
+            'Arteor Advance': ['Matt White', 'Matt Titanium', 'Matt Black'],
+            'Living Now': ['White', 'Sand', 'Black']
+        };
+
+        const DEFAULT_CATALOG = {
+            'Myrius': {
+                'White': [
+                    { name: 'Gateway', catCode: '679366B', mrp: 18618 },
+                    { name: 'On/Off Switch', catCode: '679359', mrp: 11416 },
+                    { name: 'Dimmer Switch', catCode: '679370', mrp: 9126 },
+                    { name: 'Fan Control', catCode: '679368', mrp: 8770 },
+                    { name: 'Curtain', catCode: '679361', mrp: 12058 },
+                    { name: '4 Scene Switch', catCode: '679369', mrp: 6858 },
+                    { name: '16A Connected Socket', catCode: '679367', mrp: 11720 },
+                    { name: '1 Gang Wireless Switch', catCode: '679362', mrp: 5370 },
+                    { name: '2 Gang Wireless Switch', catCode: '679373', mrp: 5408 },
+                    { name: 'Home/Away Master Switch', catCode: '679363', mrp: 5768 },
+                    { name: 'Wake Up/Sleep Switch', catCode: '679365', mrp: 6294 },
+                    { name: 'Micro Module Switch', catCode: '679389', mrp: 8374 }
+                ],
+                'Charcoal Grey': [
+                    { name: 'Gateway', catCode: '679381B', mrp: 20970 },
+                    { name: 'On/Off Switch', catCode: '679374', mrp: 13134 },
+                    { name: 'Dimmer Switch', catCode: '679385', mrp: 10492 },
+                    { name: 'Fan Control', catCode: '679383', mrp: 10086 },
+                    { name: 'Curtain', catCode: '679376', mrp: 13866 },
+                    { name: '4 Scene Switch', catCode: '679384', mrp: 7886 },
+                    { name: '16A Connected Socket', catCode: '679382', mrp: 13482 },
+                    { name: '1 Gang Wireless Switch', catCode: '679377', mrp: 6176 },
+                    { name: '2 Gang Wireless Switch', catCode: '679379', mrp: 6536 },
+                    { name: 'Home/Away Master Switch', catCode: '679378', mrp: 7066 },
+                    { name: 'Wake Up/Sleep Switch', catCode: '679380', mrp: 7230 },
+                    { name: 'Micro Module Switch', catCode: '679389', mrp: 8374 }
+                ]
+            },
+            'Arteor': {
+                'White': [
+                    { name: 'Gateway', catCode: '574209B', mrp: 21756 },
+                    { name: 'On/Off Switch', catCode: '574201', mrp: 11974 },
+                    { name: 'Dimmer Switch', catCode: '574340', mrp: 13754 },
+                    { name: 'Fan Control', catCode: '574248', mrp: 10086 },
+                    { name: 'Curtain', catCode: '574204', mrp: 14570 },
+                    { name: '4 Scene Switch', catCode: '574312', mrp: 9086 },
+                    { name: '16A Connected Socket', catCode: '574200', mrp: 13638 },
+                    { name: '1 Gang Wireless Switch', catCode: '574205', mrp: 6218 },
+                    { name: '2 Gang Wireless Switch', catCode: '574244', mrp: 7164 },
+                    { name: 'Home/Away Master Switch', catCode: '574206', mrp: 7276 },
+                    { name: 'Wake Up/Sleep Switch', catCode: '574208', mrp: 7276 },
+                    { name: 'Micro Module Switch', catCode: '574243', mrp: 10024 }
+                ],
+                'Magnesium': [
+                    { name: 'Gateway', catCode: '574227B', mrp: 25008 },
+                    { name: 'On/Off Switch', catCode: '574220', mrp: 13780 },
+                    { name: 'Dimmer Switch', catCode: '574342', mrp: 15816 },
+                    { name: 'Fan Control', catCode: '574250', mrp: 11600 },
+                    { name: 'Curtain', catCode: '574222', mrp: 16746 },
+                    { name: '4 Scene Switch', catCode: '574314', mrp: 10452 },
+                    { name: '16A Connected Socket', catCode: '574228', mrp: 15848 },
+                    { name: '1 Gang Wireless Switch', catCode: '574223', mrp: 7226 },
+                    { name: '2 Gang Wireless Switch', catCode: '574246', mrp: 8234 },
+                    { name: 'Home/Away Master Switch', catCode: '574224', mrp: 8374 },
+                    { name: 'Wake Up/Sleep Switch', catCode: '574226', mrp: 8374 },
+                    { name: 'Micro Module Switch', catCode: '574243', mrp: 10024 }
+                ],
+                'Champagne': [
+                    { name: 'Gateway', catCode: '574236B', mrp: 25008 },
+                    { name: 'On/Off Switch', catCode: '574229', mrp: 13780 },
+                    { name: 'Dimmer Switch', catCode: '574343', mrp: 15816 },
+                    { name: 'Fan Control', catCode: '574251', mrp: 11600 },
+                    { name: 'Curtain', catCode: '574231', mrp: 16746 },
+                    { name: '4 Scene Switch', catCode: '574315', mrp: 10452 },
+                    { name: '16A Connected Socket', catCode: '574237', mrp: 15848 },
+                    { name: '1 Gang Wireless Switch', catCode: '574232', mrp: 7158 },
+                    { name: '2 Gang Wireless Switch', catCode: '574247', mrp: 8234 },
+                    { name: 'Home/Away Master Switch', catCode: '574233', mrp: 8374 },
+                    { name: 'Wake Up/Sleep Switch', catCode: '574235', mrp: 8374 },
+                    { name: 'Micro Module Switch', catCode: '574243', mrp: 10024 }
+                ]
+            },
+            'Arteor Advance': {
+                'Matt White': [
+                    { name: 'Gateway', catCode: 'AC5110MW', mrp: 22186 },
+                    { name: 'On/Off Switch', catCode: 'AC52113MW', mrp: 12216 },
+                    { name: 'Dimmer Switch', catCode: 'AC52112MW', mrp: 14032 },
+                    { name: 'Fan Control', catCode: 'AC5510MW', mrp: 10286 },
+                    { name: 'Curtain', catCode: 'AC5310MW', mrp: 14856 },
+                    { name: '4 Scene Switch', catCode: 'AC5700MW', mrp: 9270 },
+                    { name: '16A Connected Socket', catCode: 'AC5412MW', mrp: 13912 },
+                    { name: '1 Gang Wireless Switch', catCode: 'AC5201MW', mrp: 5060 },
+                    { name: '2 Gang Wireless Switch', catCode: 'AC5202MW', mrp: 5372 },
+                    { name: 'Home/Away Master Switch', catCode: 'AC5701MW', mrp: 7424 },
+                    { name: 'Wake Up/Sleep Switch', catCode: 'AC5702MW', mrp: 5372 },
+                    { name: 'Micro Module Switch', catCode: '574243', mrp: 10024 }
+                ],
+                'Matt Titanium': [
+                    { name: 'Gateway', catCode: 'AC5110MT', mrp: 25506 },
+                    { name: 'On/Off Switch', catCode: 'AC52113MT', mrp: 14052 },
+                    { name: 'Dimmer Switch', catCode: 'AC52112MT', mrp: 16130 },
+                    { name: 'Fan Control', catCode: 'AC5510MT', mrp: 11830 },
+                    { name: 'Curtain', catCode: 'AC5310MT', mrp: 17080 },
+                    { name: '4 Scene Switch', catCode: 'AC5700MT', mrp: 10662 },
+                    { name: '16A Connected Socket', catCode: 'AC5412MT', mrp: 16160 },
+                    { name: '1 Gang Wireless Switch', catCode: 'AC5201MT', mrp: 5824 },
+                    { name: '2 Gang Wireless Switch', catCode: 'AC5202MT', mrp: 6178 },
+                    { name: 'Home/Away Master Switch', catCode: 'AC5701MT', mrp: 8542 },
+                    { name: 'Wake Up/Sleep Switch', catCode: 'AC5702MT', mrp: 6178 },
+                    { name: 'Micro Module Switch', catCode: '574243', mrp: 10024 }
+                ],
+                'Matt Black': [
+                    { name: 'Gateway', catCode: 'AC5110MB', mrp: 25506 },
+                    { name: 'On/Off Switch', catCode: 'AC52113MB', mrp: 14052 },
+                    { name: 'Dimmer Switch', catCode: 'AC52112MB', mrp: 16130 },
+                    { name: 'Fan Control', catCode: 'AC5510MB', mrp: 11830 },
+                    { name: 'Curtain', catCode: 'AC5310MB', mrp: 17080 },
+                    { name: '4 Scene Switch', catCode: 'AC5700MB', mrp: 10662 },
+                    { name: '16A Connected Socket', catCode: 'AC5412MB', mrp: 16160 },
+                    { name: '1 Gang Wireless Switch', catCode: 'AC5201MB', mrp: 5824 },
+                    { name: '2 Gang Wireless Switch', catCode: 'AC5202MB', mrp: 6178 },
+                    { name: 'Home/Away Master Switch', catCode: 'AC5701MB', mrp: 8542 },
+                    { name: 'Wake Up/Sleep Switch', catCode: 'AC5702MB', mrp: 6178 },
+                    { name: 'Micro Module Switch', catCode: '574243', mrp: 10024 }
+                ]
+            },
+            'Living Now': {
+                'White': [
+                    { name: 'Gateway', catCode: 'K4500CN + KW30M2', mrp: 34742 },
+                    { name: 'On/Off Switch', catCode: 'K4003CIN + KW01', mrp: 15046 },
+                    { name: 'Dimmer Switch', catCode: 'K4411C + KW01', mrp: 17148 },
+                    { name: 'Fan Control', catCode: 'K4003CIN + KW01', mrp: 15046 },
+                    { name: 'Curtain', catCode: 'K4027C + KW32', mrp: 17582 },
+                    { name: '4 Scene Switch', catCode: 'K4575CW + KW37M2', mrp: 11784 },
+                    { name: '16A Connected Socket', catCode: 'K4531C + KW31', mrp: 16800 },
+                    { name: '1 Gang Wireless Switch', catCode: 'K4003CW + KW42M2', mrp: 7520 },
+                    { name: 'Home/Away Master Switch', catCode: 'K4570CW + KW40M2', mrp: 8754 },
+                    { name: 'Wake Up/Sleep Switch', catCode: 'K4574CW + KW41M2', mrp: 8874 },
+                    { name: 'Micro Module Switch', catCode: '3584C', mrp: 12484 }
+                ],
+                'Sand': [
+                    { name: 'Gateway', catCode: 'K4500CN + KM30M2', mrp: 34834 },
+                    { name: 'On/Off Switch', catCode: 'K4003CIN + KM01', mrp: 15090 },
+                    { name: 'Dimmer Switch', catCode: 'K4411C + KM01', mrp: 17192 },
+                    { name: 'Fan Control', catCode: 'K4003CIN + KM01', mrp: 15090 },
+                    { name: 'Curtain', catCode: 'K4027C + KM32', mrp: 17632 },
+                    { name: '4 Scene Switch', catCode: 'K4575CW + KM37M2', mrp: 12120 },
+                    { name: '16A Connected Socket', catCode: 'K4531C + KM31', mrp: 16892 },
+                    { name: '1 Gang Wireless Switch', catCode: 'K4003CW + KM42M2', mrp: 7816 },
+                    { name: 'Home/Away Master Switch', catCode: 'K4570CW + KM40M2', mrp: 8858 },
+                    { name: 'Wake Up/Sleep Switch', catCode: 'K4574CW + KM41M2', mrp: 8858 },
+                    { name: 'Micro Module Switch', catCode: '3584C', mrp: 12484 }
+                ],
+                'Black': [
+                    { name: 'Gateway', catCode: 'K4500CN + KG30M2', mrp: 34834 },
+                    { name: 'On/Off Switch', catCode: 'K4003CIN + KG01', mrp: 15090 },
+                    { name: 'Dimmer Switch', catCode: 'K4411C + KG01', mrp: 17192 },
+                    { name: 'Fan Control', catCode: 'K4003CIN + KG01', mrp: 15090 },
+                    { name: 'Curtain', catCode: 'K4027C + KG32', mrp: 17632 },
+                    { name: '4 Scene Switch', catCode: 'K4575CW + KG37M2', mrp: 12120 },
+                    { name: '16A Connected Socket', catCode: 'K4531C + KG31', mrp: 16892 },
+                    { name: '1 Gang Wireless Switch', catCode: 'K4003CW + KG42M2', mrp: 7644 },
+                    { name: 'Home/Away Master Switch', catCode: 'K4570CW + KG40M2', mrp: 8858 },
+                    { name: 'Wake Up/Sleep Switch', catCode: 'K4574CW + KG41M2', mrp: 8858 },
+                    { name: 'Micro Module Switch', catCode: '3584C', mrp: 12484 }
+                ]
+            }
+        };
+
+        let projects = [];
+        let catalog = {};
+        let activeProjectId = null;
+
+        // =========================================================================
+        // 2. LOGO RENDERING (Official Corporate Legrand SVG + Custom Upload)
+        // =========================================================================
+        function getLegrandLogoHTML(heightClass = 'h-9') {
+            const customLogo = localStorage.getItem(LOGO_STORAGE_KEY);
+            if (customLogo) {
+                return `<img src="${customLogo}" alt="Legrand" class="${heightClass} w-auto object-contain">`;
+            }
+            // Exact Corporate Legrand Vector Logo:
+            // Left: Black interlocking square-bracket L monogram with upper & lower vertical black accent bars
+            // Center: Bold red (#E30613) lowercase "legrand" wordmark
+            // Right: Grey registered trademark ® symbol
+            return `
+                <svg class="${heightClass} w-auto" viewBox="0 0 385 88" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Legrand">
+                    <!-- Left Black Interlocking Geometric Monogram -->
+                    <rect x="20" y="2" width="4.5" height="19" fill="#18181B"/>
+                    <path d="M2 8H16.5V56H44V70H2V8Z" fill="#18181B"/>
+                    <path d="M28 8H66V70H51.5V22H28V8Z" fill="#18181B"/>
+                    <rect x="39.5" y="57" width="4.5" height="19" fill="#18181B"/>
+
+                    <!-- Bold Red Lowercase 'legrand' Wordmark -->
+                    <text x="82" y="68" fill="#E30613" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="800" font-size="74" letter-spacing="-3.2">legrand</text>
+
+                    <!-- Grey Registered Trademark Symbol -->
+                    <circle cx="369" cy="18" r="10.5" stroke="#8E9299" stroke-width="1.8"/>
+                    <text x="369" y="22.5" text-anchor="middle" fill="#8E9299" font-family="Inter, Arial, Helvetica, sans-serif" font-weight="600" font-size="13">R</text>
+                </svg>
+            `;
         }
 
+        function renderLogos() {
+            const dashLogo = document.getElementById('dashboard-logo-container');
+            const sheetLogo = document.getElementById('sheet-logo-container');
+            const resetBtn = document.getElementById('reset-logo-btn');
+            const hasCustom = !!localStorage.getItem(LOGO_STORAGE_KEY);
+
+            if (dashLogo) dashLogo.innerHTML = getLegrandLogoHTML('h-8');
+            if (sheetLogo) sheetLogo.innerHTML = getLegrandLogoHTML('h-10');
+            if (resetBtn) {
+                if (hasCustom) resetBtn.classList.remove('hidden');
+                else resetBtn.classList.add('hidden');
+            }
+        }
+
+        function handleCustomLogoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    localStorage.setItem(LOGO_STORAGE_KEY, e.target.result);
+                    renderLogos();
+                    showToast('Custom logo updated');
+                } catch (err) {
+                    showToast('Image too large for browser storage', '!');
+                }
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        }
+
+        function resetCustomLogo() {
+            localStorage.removeItem(LOGO_STORAGE_KEY);
+            renderLogos();
+            showToast('Restored default Legrand logo');
+        }
+
+        // =========================================================================
+        // 3. LOCALSTORAGE INITIALIZATION & HELPERS
+        // =========================================================================
         function generateId(prefix = 'id') {
             return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
         }
 
-        function loadProjectsFromStorage() {
+        function loadState() {
             try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                projects = raw ? JSON.parse(raw) : [];
+                const rawCatalog = localStorage.getItem(CATALOG_STORAGE_KEY);
+                catalog = rawCatalog ? JSON.parse(rawCatalog) : JSON.parse(JSON.stringify(DEFAULT_CATALOG));
+            } catch (e) {
+                catalog = JSON.parse(JSON.stringify(DEFAULT_CATALOG));
+            }
+
+            try {
+                const rawProjects = localStorage.getItem(PROJECTS_STORAGE_KEY);
+                projects = rawProjects ? JSON.parse(rawProjects) : [];
                 if (!Array.isArray(projects)) projects = [];
             } catch (e) {
-                console.error('Failed to parse saved projects:', e);
                 projects = [];
             }
         }
 
-        function saveProjectsToStorage() {
+        function saveProjects() {
             try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
-                flashAutoSaveIndicator();
+                localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
+                const el = document.getElementById('autosave-indicator');
+                if (el) {
+                    el.classList.add('ring-2', 'ring-emerald-300');
+                    setTimeout(() => el.classList.remove('ring-2', 'ring-emerald-300'), 350);
+                }
             } catch (e) {
-                console.error('Failed to save to localStorage:', e);
-                showToast('Storage warning: Could not save locally.', '!');
+                showToast('Warning: Could not save to browser storage', '!');
             }
         }
 
-        function flashAutoSaveIndicator() {
-            const el = document.getElementById('autosave-indicator');
-            if (!el) return;
-            el.classList.add('ring-2', 'ring-emerald-300');
-            setTimeout(() => el.classList.remove('ring-2', 'ring-emerald-300'), 400);
+        function saveCatalog() {
+            try {
+                localStorage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(catalog));
+            } catch (e) {
+                showToast('Warning: Could not save catalog', '!');
+            }
         }
 
         function getActiveProject() {
             return projects.find(p => p.id === activeProjectId) || null;
         }
 
+        function getCatalogItems(series, color) {
+            if (catalog[series] && catalog[series][color]) {
+                return catalog[series][color];
+            }
+            return [];
+        }
+
+        function lookupProductInCatalog(series, color, productName) {
+            const list = getCatalogItems(series, color);
+            return list.find(item => item.name.toLowerCase() === productName.toLowerCase()) || null;
+        }
+
         // =========================================================================
-        // PROJECT FACTORY & CRUD OPERATIONS
+        // 4. PROJECT CREATION & DASHBOARD OPERATIONS
         // =========================================================================
-        function createBlankProject(projectName) {
-            const rooms = DEFAULT_ROOMS.map(name => ({
-                id: generateId('room'),
-                name
-            }));
-            const roomIds = rooms.map(r => r.id);
+        function createNewProjectObject(projectName) {
+            const defaultSeries = 'Myrius';
+            const defaultColor = 'White';
+            const rooms = DEFAULT_ROOMS.map(name => ({ id: generateId('room'), name }));
+            const livingRoomId = rooms[1].id; // 'Living Room'
+
+            const products = DEFAULT_CORE_PRODUCT_NAMES.map(prodName => {
+                const catEntry = lookupProductInCatalog(defaultSeries, defaultColor, prodName);
+                const quantities = {};
+                rooms.forEach(r => {
+                    // Gateway has 1 qty in Living Room; all other cells 0
+                    quantities[r.id] = (prodName === 'Gateway' && r.id === livingRoomId) ? 1 : 0;
+                });
+
+                return {
+                    id: generateId('prod'),
+                    name: prodName,
+                    catCode: catEntry ? catEntry.catCode : '',
+                    mrp: catEntry ? catEntry.mrp : 0,
+                    individualDiscount: 0,
+                    quantities
+                };
+            });
+
             const today = new Date().toISOString().split('T')[0];
 
             return {
                 id: generateId('proj'),
-                projectName: projectName.trim() || `Smart Home Project #${projects.length + 1}`,
-                companyName: '',
-                companyAddress: '',
-                clientName: '',      // Intentionally blank
-                clientContact: '',   // Intentionally blank
-                siteAddress: '',     // Intentionally blank
-                quoteNumber: `QT-${new Date().getFullYear()}-${String(projects.length + 1).padStart(3, '0')}`,
+                projectName: projectName.trim() || `Project #${projects.length + 1}`,
+                clientName: '',      // Blank by default
+                clientContact: '',   // Blank by default
+                siteAddress: '',     // Blank by default
+                quoteNumber: `LEG/AMD/${new Date().getFullYear()}/${String(projects.length + 1).padStart(3, '0')}`,
                 quoteDate: today,
-                rooms: rooms,
-                products: createDefaultProducts(roomIds),
-                discountValue: 0,
-                discountType: 'percent',
-                installationCharge: 0,
+                series: defaultSeries,
+                color: defaultColor,
+                masterDiscount: 0,
+                useIndividualDiscount: false,
                 gstPercent: 18,
-                terms: '1. Prices are quoted in INR and valid for 30 days from the date of quotation.\n2. Standard manufacturer warranty applies on all IoT hardware devices.\n3. Wiring, neutral wire availability at switchboards, and stable Wi-Fi/LAN network to be provided at site.\n4. Payment Terms: 60% advance along with Purchase Order, 30% upon material delivery, 10% after commissioning.',
+                rooms,
+                products,
+                terms: EXACT_TERMS_AND_CONDITIONS,
                 createdAt: new Date().toISOString(),
                 updatedAt: new Date().toISOString()
             };
@@ -627,17 +1000,17 @@
         function promptNewProject() {
             openModal({
                 title: 'Create New IoT Project',
-                desc: 'Enter a name for this quotation project. It will be initialized with default rooms and IoT devices.',
+                desc: 'Enter a project name to open the Legrand quotation builder.',
                 showInput: true,
-                inputPlaceholder: 'e.g. Residence Automation BOQ',
+                inputPlaceholder: 'e.g. Bungalow Automation BOQ',
                 defaultValue: '',
-                confirmText: 'Create & Open',
+                confirmText: 'Create Project',
                 onConfirm: (val) => {
-                    const newProj = createBlankProject(val);
-                    projects.unshift(newProj);
-                    saveProjectsToStorage();
-                    openProject(newProj.id);
-                    showToast('New project created');
+                    const proj = createNewProjectObject(val);
+                    projects.unshift(proj);
+                    saveProjects();
+                    openProject(proj.id);
+                    showToast('Project created');
                 }
             });
         }
@@ -650,13 +1023,14 @@
             document.getElementById('projects-view').classList.add('hidden');
             document.getElementById('builder-view').classList.remove('hidden');
 
-            populateBuilderFields(proj);
+            populateBuilderUI(proj);
             renderMatrix();
-            recalculateTotals();
+            recalculateFinancials();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
         function backToProjects() {
+            togglePreviewMode(false);
             activeProjectId = null;
             document.getElementById('builder-view').classList.add('hidden');
             document.getElementById('projects-view').classList.remove('hidden');
@@ -665,81 +1039,54 @@
 
         function duplicateProject(projectId, event) {
             event.stopPropagation();
-            const original = projects.find(p => p.id === projectId);
-            if (!original) return;
+            const orig = projects.find(p => p.id === projectId);
+            if (!orig) return;
 
-            const copy = JSON.parse(JSON.stringify(original));
+            const copy = JSON.parse(JSON.stringify(orig));
             copy.id = generateId('proj');
-            copy.projectName = `${original.projectName} (Copy)`;
+            copy.projectName = `${orig.projectName} (Copy)`;
             copy.createdAt = new Date().toISOString();
             copy.updatedAt = new Date().toISOString();
 
             projects.unshift(copy);
-            saveProjectsToStorage();
+            saveProjects();
             renderProjectsGrid();
             showToast('Project duplicated');
         }
 
-        function confirmDeleteProject(projectId, event) {
+        function deleteProject(projectId, event) {
             event.stopPropagation();
             const proj = projects.find(p => p.id === projectId);
             if (!proj) return;
 
             openModal({
                 title: 'Delete Project?',
-                desc: `Are you sure you want to permanently delete "${proj.projectName}"? This cannot be undone.`,
+                desc: `Delete "${proj.projectName}" permanently?`,
                 showInput: false,
-                confirmText: 'Delete Project',
+                confirmText: 'Delete',
                 confirmDanger: true,
                 onConfirm: () => {
                     projects = projects.filter(p => p.id !== projectId);
-                    saveProjectsToStorage();
+                    saveProjects();
                     renderProjectsGrid();
                     showToast('Project deleted');
                 }
             });
         }
 
-        // =========================================================================
-        // PROJECTS DASHBOARD RENDERING & BACKUP
-        // =========================================================================
-        function calculateProjectGrandTotal(proj) {
-            let subtotal = 0;
+        function computeProjectTotals(proj) {
+            let netSubtotal = 0;
             proj.products.forEach(prod => {
-                const qtySum = proj.rooms.reduce((acc, r) => acc + (Number(prod.quantities[r.id]) || 0), 0);
-                subtotal += qtySum * (Number(prod.rate) || 0);
+                const qty = proj.rooms.reduce((sum, r) => sum + (Number(prod.quantities[r.id]) || 0), 0);
+                const discPct = proj.useIndividualDiscount
+                    ? (Number(prod.individualDiscount) || 0)
+                    : (Number(proj.masterDiscount) || 0);
+                const netRate = (Number(prod.mrp) || 0) * (1 - Math.min(100, Math.max(0, discPct)) / 100);
+                netSubtotal += qty * netRate;
             });
-
-            let discountAmt = 0;
-            if (proj.discountType === 'percent') {
-                discountAmt = subtotal * ((Number(proj.discountValue) || 0) / 100);
-            } else {
-                discountAmt = Number(proj.discountValue) || 0;
-            }
-            discountAmt = Math.min(discountAmt, subtotal);
-
-            const taxable = Math.max(0, subtotal - discountAmt) + (Number(proj.installationCharge) || 0);
-            const gstAmt = taxable * ((Number(proj.gstPercent) || 0) / 100);
-            return taxable + gstAmt;
-        }
-
-        function formatCurrency(num) {
-            return '₹' + (Number(num) || 0).toLocaleString('en-IN', {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-            });
-        }
-
-        function formatDateRelative(isoString) {
-            if (!isoString) return 'Just now';
-            const d = new Date(isoString);
-            return d.toLocaleDateString('en-IN', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
-            });
+            const gst = netSubtotal * ((Number(proj.gstPercent) || 18) / 100);
+            const grandTotal = netSubtotal + gst;
+            return { netSubtotal, gst, grandTotal };
         }
 
         function renderProjectsGrid() {
@@ -747,84 +1094,68 @@
             const emptyState = document.getElementById('projects-empty-state');
             const query = (document.getElementById('project-search').value || '').toLowerCase().trim();
 
-            const filtered = projects.filter(p =>
-                p.projectName.toLowerCase().includes(query) ||
-                (p.clientName && p.clientName.toLowerCase().includes(query)) ||
-                (p.siteAddress && p.siteAddress.toLowerCase().includes(query))
-            );
-
             if (projects.length === 0) {
                 grid.innerHTML = '';
                 emptyState.classList.remove('hidden');
                 return;
             }
-
             emptyState.classList.add('hidden');
 
+            const filtered = projects.filter(p =>
+                p.projectName.toLowerCase().includes(query) ||
+                (p.clientName && p.clientName.toLowerCase().includes(query)) ||
+                (p.quoteNumber && p.quoteNumber.toLowerCase().includes(query))
+            );
+
             if (filtered.length === 0) {
-                grid.innerHTML = `
-                    <div class="col-span-full text-center py-12 text-slate-500 text-sm bg-white rounded-2xl border border-slate-200">
-                        No projects match "${escapeHtml(query)}".
-                    </div>
-                `;
+                grid.innerHTML = `<div class="col-span-full text-center py-12 text-slate-500 text-sm bg-white rounded-2xl border border-slate-200">No matching projects found.</div>`;
                 return;
             }
 
             grid.innerHTML = filtered.map(proj => {
-                const grandTotal = calculateProjectGrandTotal(proj);
-                const totalDevices = proj.products.reduce((sum, prod) => {
-                    return sum + proj.rooms.reduce((rSum, r) => rSum + (Number(prod.quantities[r.id]) || 0), 0);
-                }, 0);
+                const { grandTotal } = computeProjectTotals(proj);
+                const deviceCount = proj.products.reduce((s, p) =>
+                    s + proj.rooms.reduce((rs, r) => rs + (Number(p.quantities[r.id]) || 0), 0), 0);
 
                 return `
-                    <div onclick="openProject('${proj.id}')" 
-                        class="group bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:shadow-md p-5 transition-all cursor-pointer flex flex-col justify-between">
+                    <div onclick="openProject('${proj.id}')"
+                        class="group bg-white rounded-2xl border border-slate-200 hover:border-red-500 hover:shadow-md p-5 transition-all cursor-pointer flex flex-col justify-between">
                         <div>
                             <div class="flex items-start justify-between gap-2 mb-3">
-                                <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700">
-                                    ${escapeHtml(proj.quoteNumber || 'QUOTE')}
+                                <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-red-50 text-red-700">
+                                    ${escapeHtml(proj.quoteNumber)}
                                 </span>
-                                <div class="flex items-center gap-1 opacity-80 group-hover:opacity-100">
-                                    <button onclick="duplicateProject('${proj.id}', event)" title="Duplicate Project"
-                                        class="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 transition">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
-                                        </svg>
+                                <div class="flex items-center gap-1">
+                                    <button onclick="duplicateProject('${proj.id}', event)" title="Duplicate"
+                                        class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+                                        ⧉
                                     </button>
-                                    <button onclick="confirmDeleteProject('${proj.id}', event)" title="Delete Project"
+                                    <button onclick="deleteProject('${proj.id}', event)" title="Delete"
                                         class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                                        </svg>
+                                        ✕
                                     </button>
                                 </div>
                             </div>
 
-                            <h3 class="text-base font-bold text-slate-900 group-hover:text-indigo-600 transition line-clamp-1">
+                            <h3 class="text-base font-bold text-slate-900 group-hover:text-red-600 transition line-clamp-1">
                                 ${escapeHtml(proj.projectName)}
                             </h3>
                             <p class="text-xs text-slate-500 mt-1 line-clamp-1">
-                                ${proj.clientName ? `Client: <strong class="font-medium text-slate-700">${escapeHtml(proj.clientName)}</strong>` : '<span class="italic text-slate-400">No client name entered yet</span>'}
+                                ${proj.clientName ? `Client: <strong class="text-slate-700">${escapeHtml(proj.clientName)}</strong>` : '<span class="italic text-slate-400">Client name blank</span>'}
                             </p>
 
-                            <div class="flex items-center gap-3 mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500">
-                                <span class="flex items-center gap-1">
-                                    <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
-                                    </svg>
-                                    ${proj.rooms.length} Rooms
-                                </span>
-                                <span>•</span>
-                                <span>${totalDevices} Devices</span>
+                            <div class="flex flex-wrap items-center gap-2 mt-3 text-[11px] font-medium text-slate-600">
+                                <span class="px-2 py-0.5 rounded bg-slate-100">${escapeHtml(proj.series)} • ${escapeHtml(proj.color)}</span>
+                                <span class="px-2 py-0.5 rounded bg-slate-100">${proj.rooms.length} Rooms • ${deviceCount} Units</span>
                             </div>
                         </div>
 
                         <div class="mt-4 pt-3 border-t border-slate-100 flex items-end justify-between">
                             <div>
-                                <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Estimated Quote</span>
-                                <span class="text-base font-extrabold text-slate-900 tabular-nums">${formatCurrency(grandTotal)}</span>
+                                <span class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Grand Total</span>
+                                <span class="text-base font-extrabold text-slate-900 tabular-nums">${formatINR(grandTotal)}</span>
                             </div>
-                            <span class="text-[11px] text-slate-400">${formatDateRelative(proj.updatedAt)}</span>
+                            <span class="text-[11px] text-slate-400">${new Date(proj.updatedAt).toLocaleDateString('en-IN')}</span>
                         </div>
                     </div>
                 `;
@@ -832,15 +1163,14 @@
         }
 
         function exportProjectsJSON() {
-            const dataStr = JSON.stringify(projects, null, 2);
-            const blob = new Blob([dataStr], { type: 'application/json' });
+            const blob = new Blob([JSON.stringify(projects, null, 2)], { type: 'application/json' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `iot_quotations_backup_${new Date().toISOString().split('T')[0]}.json`;
+            a.download = `legrand_iot_projects_${new Date().toISOString().split('T')[0]}.json`;
             a.click();
             URL.revokeObjectURL(url);
-            showToast('Backup JSON downloaded');
+            showToast('Backup exported');
         }
 
         function importProjectsJSON(event) {
@@ -850,24 +1180,21 @@
             reader.onload = (e) => {
                 try {
                     const imported = JSON.parse(e.target.result);
-                    if (!Array.isArray(imported)) throw new Error('Invalid format');
-                    // Merge avoiding duplicate IDs
-                    const existingIds = new Set(projects.map(p => p.id));
-                    let addedCount = 0;
+                    if (!Array.isArray(imported)) throw new Error('Invalid JSON');
+                    const ids = new Set(projects.map(p => p.id));
+                    let count = 0;
                     imported.forEach(item => {
-                        if (item && item.id && item.rooms && item.products) {
-                            if (existingIds.has(item.id)) {
-                                item.id = generateId('proj');
-                            }
+                        if (item && item.rooms && item.products) {
+                            if (ids.has(item.id)) item.id = generateId('proj');
                             projects.unshift(item);
-                            addedCount++;
+                            count++;
                         }
                     });
-                    saveProjectsToStorage();
+                    saveProjects();
                     renderProjectsGrid();
-                    showToast(`Imported ${addedCount} project(s)`);
+                    showToast(`Restored ${count} project(s)`);
                 } catch (err) {
-                    showToast('Invalid JSON backup file', '!');
+                    showToast('Invalid backup file', '!');
                 }
                 event.target.value = '';
             };
@@ -875,22 +1202,157 @@
         }
 
         // =========================================================================
-        // QUOTATION BUILDER LOGIC & MATRIX RENDERING
+        // 5. SERIES, COLOR & DISCOUNT CONTROLS
         // =========================================================================
-        function populateBuilderFields(proj) {
+        function populateBuilderUI(proj) {
             document.getElementById('builder-project-title').value = proj.projectName || '';
-            document.getElementById('field-companyName').value = proj.companyName || '';
-            document.getElementById('field-companyAddress').value = proj.companyAddress || '';
             document.getElementById('field-clientName').value = proj.clientName || '';
             document.getElementById('field-quoteNumber').value = proj.quoteNumber || '';
             document.getElementById('field-clientContact').value = proj.clientContact || '';
             document.getElementById('field-quoteDate').value = proj.quoteDate || '';
             document.getElementById('field-siteAddress').value = proj.siteAddress || '';
-            document.getElementById('field-terms').value = proj.terms || '';
-            document.getElementById('field-discountValue').value = proj.discountValue || 0;
-            document.getElementById('field-discountType').value = proj.discountType || 'percent';
-            document.getElementById('field-installationCharge').value = proj.installationCharge || 0;
-            document.getElementById('field-gstPercent').value = proj.gstPercent ?? 18;
+            document.getElementById('field-terms').value = proj.terms || EXACT_TERMS_AND_CONDITIONS;
+
+            // Populate Series Dropdown
+            const seriesSelect = document.getElementById('select-series');
+            seriesSelect.innerHTML = Object.keys(SERIES_COLOR_MAP).map(s =>
+                `<option value="${escapeHtml(s)}" ${s === proj.series ? 'selected' : ''}>${escapeHtml(s)}</option>`
+            ).join('');
+
+            // Populate Color Dropdown for active Series
+            populateColorDropdown(proj.series, proj.color);
+
+            // Update bill series/color display badges
+            document.getElementById('bill-series-display').textContent = proj.series;
+            document.getElementById('bill-color-display').textContent = proj.color;
+
+            // Populate Master & Individual Discount Controls
+            const masterInput = document.getElementById('input-master-discount');
+            const indivToggle = document.getElementById('toggle-individual-discount');
+            const masterWrapper = document.getElementById('master-discount-wrapper');
+
+            masterInput.value = proj.masterDiscount ?? 0;
+            indivToggle.checked = !!proj.useIndividualDiscount;
+
+            if (proj.useIndividualDiscount) {
+                masterWrapper.classList.add('opacity-40', 'pointer-events-none');
+            } else {
+                masterWrapper.classList.remove('opacity-40', 'pointer-events-none');
+            }
+
+            populateAddProductDropdown();
+        }
+
+        function populateColorDropdown(series, selectedColor) {
+            const colors = SERIES_COLOR_MAP[series] || ['White'];
+            const colorSelect = document.getElementById('select-color');
+            colorSelect.innerHTML = colors.map(c =>
+                `<option value="${escapeHtml(c)}" ${c === selectedColor ? 'selected' : ''}>${escapeHtml(c)}</option>`
+            ).join('');
+        }
+
+        function populateAddProductDropdown() {
+            const proj = getActiveProject();
+            if (!proj) return;
+            const select = document.getElementById('add-product-catalog-select');
+            const items = getCatalogItems(proj.series, proj.color);
+            select.innerHTML = items.map(item =>
+                `<option value="${escapeHtml(item.name)}">${escapeHtml(item.name)} (${escapeHtml(item.catCode)}) - ₹${item.mrp.toLocaleString('en-IN')}</option>`
+            ).join('') + `<option value="__CUSTOM__">+ Custom Product...</option>`;
+        }
+
+        function onSeriesChange(newSeries) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            proj.series = newSeries;
+            const availableColors = SERIES_COLOR_MAP[newSeries] || ['White'];
+            proj.color = availableColors[0];
+
+            populateColorDropdown(proj.series, proj.color);
+            document.getElementById('bill-series-display').textContent = proj.series;
+            document.getElementById('bill-color-display').textContent = proj.color;
+
+            syncActiveProjectRatesFromCatalog();
+            populateAddProductDropdown();
+            showToast(`Series updated to ${proj.series} (${proj.color})`);
+        }
+
+        function onColorChange(newColor) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            proj.color = newColor;
+            document.getElementById('bill-color-display').textContent = proj.color;
+
+            syncActiveProjectRatesFromCatalog();
+            populateAddProductDropdown();
+            showToast(`Color updated to ${proj.color}`);
+        }
+
+        function syncActiveProjectRatesFromCatalog() {
+            const proj = getActiveProject();
+            if (!proj) return;
+
+            proj.products.forEach(prod => {
+                const match = lookupProductInCatalog(proj.series, proj.color, prod.name);
+                if (match) {
+                    prod.catCode = match.catCode;
+                    prod.mrp = match.mrp;
+                }
+            });
+
+            proj.updatedAt = new Date().toISOString();
+            saveProjects();
+            renderMatrix();
+            recalculateFinancials();
+        }
+
+        function onMasterDiscountChange(val) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            proj.masterDiscount = Math.min(100, Math.max(0, parseFloat(val) || 0));
+            proj.updatedAt = new Date().toISOString();
+            saveProjects();
+            renderMatrix();
+            recalculateFinancials();
+        }
+
+        function onToggleIndividualDiscount(checked) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            proj.useIndividualDiscount = checked;
+
+            // When enabling individual discount for the first time, pre-fill with current masterDiscount if 0
+            if (checked) {
+                proj.products.forEach(p => {
+                    if (p.individualDiscount === undefined || p.individualDiscount === null) {
+                        p.individualDiscount = proj.masterDiscount || 0;
+                    }
+                });
+            }
+
+            const masterWrapper = document.getElementById('master-discount-wrapper');
+            if (checked) {
+                masterWrapper.classList.add('opacity-40', 'pointer-events-none');
+            } else {
+                masterWrapper.classList.remove('opacity-40', 'pointer-events-none');
+            }
+
+            proj.updatedAt = new Date().toISOString();
+            saveProjects();
+            renderMatrix();
+            recalculateFinancials();
+        }
+
+        function onIndividualProductDiscountChange(prodId, val) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            const prod = proj.products.find(p => p.id === prodId);
+            if (!prod) return;
+            prod.individualDiscount = Math.min(100, Math.max(0, parseFloat(val) || 0));
+            proj.updatedAt = new Date().toISOString();
+            saveProjects();
+            updateProductColumnSummaryDOM(prodId);
+            recalculateFinancials();
         }
 
         function updateProjectField(field, value) {
@@ -898,23 +1360,12 @@
             if (!proj) return;
             proj[field] = value;
             proj.updatedAt = new Date().toISOString();
-            saveProjectsToStorage();
-            recalculateTotals();
+            saveProjects();
         }
 
-        function updateDiscount(part, value) {
-            const proj = getActiveProject();
-            if (!proj) return;
-            if (part === 'value') {
-                proj.discountValue = parseFloat(value) || 0;
-            } else {
-                proj.discountType = value;
-            }
-            proj.updatedAt = new Date().toISOString();
-            saveProjectsToStorage();
-            recalculateTotals();
-        }
-
+        // =========================================================================
+        // 6. MATRIX RENDERING (ROOMS IN SINGLE LEFT COLUMN, PRODUCTS IN SINGLE ROW)
+        // =========================================================================
         function renderMatrix() {
             const proj = getActiveProject();
             if (!proj) return;
@@ -923,126 +1374,238 @@
             const tbody = document.getElementById('matrix-tbody');
             const tfoot = document.getElementById('matrix-tfoot');
 
-            document.getElementById('matrix-summary-badge').textContent =
+            document.getElementById('matrix-badge').textContent =
                 `${proj.rooms.length} Rooms • ${proj.products.length} Products`;
 
-            // 1. Render Table Head (Sticky Product Column + Room Columns + Totals)
+            // A. TABLE HEADER: Left "Room / Area" Column + Single Horizontal Row of Products
             let headHtml = `
-                <tr>
-                    <th class="sticky left-0 z-20 bg-slate-900 px-3 py-3 min-w-[210px] border-r border-slate-700">
-                        Device / Product
+                <tr class="bg-slate-900 text-white">
+                    <th class="sticky left-0 z-20 bg-slate-900 px-3 py-3 min-w-[175px] border-r border-slate-700 text-xs font-bold uppercase tracking-wider">
+                        Room / Area
                     </th>
             `;
 
-            proj.rooms.forEach((room) => {
+            proj.products.forEach(prod => {
                 headHtml += `
-                    <th class="px-1.5 py-2.5 text-center min-w-[88px] border-r border-slate-700/80 group relative">
-                        <div class="flex flex-col items-center gap-1">
-                            <input type="text" value="${escapeHtml(room.name)}" 
-                                onchange="renameRoom('${room.id}', this.value)"
-                                class="w-full bg-transparent text-center font-bold text-white text-xs focus:bg-slate-800 focus:outline-none rounded-sm px-1 py-0.5"
-                                title="Click to rename room">
-                            ${proj.rooms.length > 1 ? `
-                                <button onclick="deleteRoom('${room.id}')" title="Remove room"
-                                    class="no-print text-[10px] text-slate-400 hover:text-rose-400 transition">
-                                    ✕
-                                </button>
-                            ` : ''}
+                    <th class="px-2 py-2.5 text-center min-w-[115px] border-r border-slate-700 align-middle relative group">
+                        <div class="flex flex-col items-center">
+                            <div class="flex items-center justify-center gap-1 w-full">
+                                <input type="text" value="${escapeHtml(prod.name)}"
+                                    onchange="renameProductColumn('${prod.id}', this.value)"
+                                    class="w-full bg-transparent text-center font-bold text-white text-xs focus:bg-slate-800 focus:outline-none rounded-xs px-1"
+                                    title="Product Name">
+                                ${proj.products.length > 1 ? `
+                                    <button onclick="deleteProductColumn('${prod.id}')" title="Remove product column"
+                                        class="no-print text-[10px] text-slate-400 hover:text-rose-400 shrink-0">
+                                        ✕
+                                    </button>
+                                ` : ''}
+                            </div>
+                            <span class="editor-only text-[10px] font-medium text-slate-300 mt-0.5 tracking-wide">
+                                Cat: ${escapeHtml(prod.catCode || '—')}
+                            </span>
                         </div>
                     </th>
                 `;
             });
 
             headHtml += `
-                    <th class="px-2.5 py-3 text-center min-w-[72px] bg-slate-800 border-r border-slate-700">Total Qty</th>
-                    <th class="px-3 py-3 text-right min-w-[110px] bg-slate-800 border-r border-slate-700">Unit Rate (₹)</th>
-                    <th class="px-3 py-3 text-right min-w-[120px] bg-slate-800">Amount (₹)</th>
-                    <th class="px-2 py-3 text-center w-9 bg-slate-800 no-print"></th>
+                    <th class="px-2.5 py-3 text-center min-w-[78px] bg-slate-800 text-xs font-bold uppercase tracking-wider">
+                        Room Qty
+                    </th>
                 </tr>
             `;
             thead.innerHTML = headHtml;
 
-            // 2. Render Table Body (Products)
-            tbody.innerHTML = proj.products.map((prod, pIdx) => {
-                let rowQtyTotal = 0;
-                const roomCells = proj.rooms.map(room => {
+            // B. TABLE BODY: Single Column of Rooms on Left + Quantity Cells per Product
+            tbody.innerHTML = proj.rooms.map((room, rIdx) => {
+                let roomTotalQty = 0;
+                const prodCells = proj.products.map(prod => {
                     const qty = Number(prod.quantities[room.id]) || 0;
-                    rowQtyTotal += qty;
-                    const zeroClass = qty === 0 ? 'text-slate-400 zero-qty' : 'text-indigo-700 font-bold bg-indigo-50/40';
+                    roomTotalQty += qty;
+                    const highlightClass = qty > 0
+                        ? 'text-red-700 font-bold bg-red-50/50'
+                        : 'text-slate-400 zero-qty';
+
                     return `
-                        <td class="p-1 border-r border-slate-200 text-center">
+                        <td class="p-1.5 border-r border-slate-200 text-center">
                             <input type="number" min="0" step="1" value="${qty}"
-                                oninput="updateCellQty('${prod.id}', '${room.id}', this)"
+                                oninput="onCellQtyInput('${room.id}', '${prod.id}', this)"
                                 onfocus="this.select()"
-                                class="matrix-qty-input w-full py-1.5 px-1 text-center text-sm rounded-lg border border-transparent hover:border-slate-300 focus:border-indigo-500 focus:bg-white focus:outline-none tabular-nums transition ${zeroClass}">
+                                class="matrix-qty-input w-full py-1 px-1 text-center text-sm rounded-md border border-transparent hover:border-slate-300 focus:border-red-600 focus:bg-white focus:outline-none tabular-nums ${highlightClass}">
                         </td>
                     `;
                 }).join('');
 
-                const lineAmount = rowQtyTotal * (Number(prod.rate) || 0);
-
+                const rowStripe = rIdx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white';
                 return `
-                    <tr class="hover:bg-slate-50/90 transition group">
-                        <td class="sticky left-0 z-10 bg-white group-hover:bg-slate-50 px-3 py-2 border-r border-slate-200">
-                            <input type="text" value="${escapeHtml(prod.name)}"
-                                onchange="updateProductMeta('${prod.id}', 'name', this.value)"
-                                placeholder="Product Name"
-                                class="w-full font-semibold text-slate-900 text-sm bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none">
-                            <input type="text" value="${escapeHtml(prod.description || '')}"
-                                onchange="updateProductMeta('${prod.id}', 'description', this.value)"
-                                placeholder="Short specification / model note"
-                                class="w-full text-[11px] text-slate-500 bg-transparent border-b border-transparent hover:border-slate-300 focus:border-indigo-500 focus:outline-none mt-0.5">
+                    <tr class="${rowStripe} hover:bg-slate-100/60 transition">
+                        <td class="sticky left-0 z-10 bg-inherit px-3 py-1.5 border-r border-slate-300 font-semibold text-slate-800">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <input type="text" value="${escapeHtml(room.name)}"
+                                    onchange="renameRoomRow('${room.id}', this.value)"
+                                    class="w-full bg-transparent text-xs sm:text-sm font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-red-600 rounded px-1 py-0.5">
+                                ${proj.rooms.length > 1 ? `
+                                    <button onclick="deleteRoomRow('${room.id}')" title="Delete room"
+                                        class="no-print text-[11px] text-slate-300 hover:text-rose-600 shrink-0 px-1">
+                                        ✕
+                                    </button>
+                                ` : ''}
+                            </div>
                         </td>
-                        ${roomCells}
-                        <td id="row-qty-${prod.id}" class="px-2.5 py-2 text-center font-bold text-slate-900 bg-slate-50/60 border-r border-slate-200 tabular-nums">
-                            ${rowQtyTotal}
-                        </td>
-                        <td class="p-1.5 text-right border-r border-slate-200">
-                            <input type="number" min="0" step="any" value="${prod.rate || 0}"
-                                oninput="updateProductRate('${prod.id}', this.value)"
-                                onfocus="this.select()"
-                                class="matrix-rate-input w-full py-1 px-2 text-right text-sm font-medium text-slate-800 rounded-lg border border-slate-200 hover:border-slate-300 focus:border-indigo-500 focus:outline-none tabular-nums">
-                        </td>
-                        <td id="row-amt-${prod.id}" class="px-3 py-2 text-right font-bold text-slate-900 tabular-nums">
-                            ${formatCurrency(lineAmount)}
-                        </td>
-                        <td class="px-2 py-2 text-center no-print">
-                            <button onclick="deleteProduct('${prod.id}')" title="Delete Product"
-                                class="text-slate-300 hover:text-rose-600 transition p-1 rounded-lg">
-                                ✕
-                            </button>
+                        ${prodCells}
+                        <td id="room-total-${room.id}" class="px-2.5 py-1.5 text-center font-bold text-slate-800 bg-slate-50/80 tabular-nums">
+                            ${roomTotalQty}
                         </td>
                     </tr>
                 `;
             }).join('');
 
-            // 3. Render Footer Totals per Room
-            let totalAllUnits = 0;
-            const roomFootCells = proj.rooms.map(room => {
-                const roomSum = proj.products.reduce((acc, p) => acc + (Number(p.quantities[room.id]) || 0), 0);
-                totalAllUnits += roomSum;
-                return `<td id="col-total-${room.id}" class="px-2 py-2.5 text-center border-r border-slate-200 tabular-nums">${roomSum}</td>`;
+            // C. TABLE FOOTER SUMMARY ROWS
+            // Row 1: Total Quantity per Product (Always visible in both Editor and Section 1 of Printed Bill)
+            let totalUnitsAll = 0;
+            const totalQtyCells = proj.products.map(prod => {
+                const colQty = proj.rooms.reduce((s, r) => s + (Number(prod.quantities[r.id]) || 0), 0);
+                totalUnitsAll += colQty;
+                return `<td id="prod-total-qty-${prod.id}" class="px-2 py-2 text-center font-extrabold text-slate-900 border-r border-slate-200 tabular-nums">${colQty}</td>`;
+            }).join('');
+
+            // Row 2 (Editor Only): Unit MRP (₹)
+            const mrpCells = proj.products.map(prod => `
+                <td class="p-1.5 text-right border-r border-slate-200">
+                    <input type="number" min="0" step="any" value="${prod.mrp || 0}"
+                        oninput="onProductMrpChange('${prod.id}', this.value)"
+                        onfocus="this.select()"
+                        class="w-full py-1 px-1.5 text-right text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-md focus:border-red-600 focus:outline-none tabular-nums">
+                </td>
+            `).join('');
+
+            // Row 3 (Editor Only - Individual Discount % when enabled)
+            const indivDiscountRow = proj.useIndividualDiscount ? `
+                <tr class="editor-only bg-amber-50/70 border-t border-amber-200 text-xs">
+                    <td class="sticky left-0 z-10 bg-amber-50 px-3 py-2 border-r border-slate-300 font-bold text-amber-900">
+                        Discount (%)
+                    </td>
+                    ${proj.products.map(prod => `
+                        <td class="p-1.5 text-right border-r border-slate-200">
+                            <input type="number" min="0" max="100" step="any" value="${prod.individualDiscount ?? 0}"
+                                oninput="onIndividualProductDiscountChange('${prod.id}', this.value)"
+                                onfocus="this.select()"
+                                class="w-full py-1 px-1.5 text-right text-xs font-bold text-red-600 bg-white border border-amber-300 rounded-md focus:border-red-600 focus:outline-none tabular-nums">
+                        </td>
+                    `).join('')}
+                    <td class="bg-amber-50/50"></td>
+                </tr>
+            ` : '';
+
+            // Row 4 (Editor Only): Net Unit Rate (₹)
+            const netRateCells = proj.products.map(prod => {
+                const { netRate } = getProductCalculatedMetrics(proj, prod);
+                return `<td id="prod-net-rate-${prod.id}" class="px-2.5 py-2 text-right font-semibold text-slate-800 border-r border-slate-200 tabular-nums">${formatINR(netRate)}</td>`;
+            }).join('');
+
+            // Row 5 (Editor Only): Net Product Amount (₹)
+            const netAmountCells = proj.products.map(prod => {
+                const { lineTotal } = getProductCalculatedMetrics(proj, prod);
+                return `<td id="prod-line-total-${prod.id}" class="px-2.5 py-2.5 text-right font-extrabold text-slate-900 border-r border-slate-200 tabular-nums">${formatINR(lineTotal)}</td>`;
             }).join('');
 
             tfoot.innerHTML = `
-                <tr>
-                    <td class="sticky left-0 z-10 bg-slate-100 px-3 py-2.5 border-r border-slate-200 text-slate-700 uppercase tracking-wider">
-                        Total Devices / Room
+                <tr class="bg-slate-100 border-t-2 border-slate-400 text-xs">
+                    <td class="sticky left-0 z-10 bg-slate-100 px-3 py-2 border-r border-slate-300 font-bold text-slate-800 uppercase">
+                        Total Quantity
                     </td>
-                    ${roomFootCells}
-                    <td id="grand-device-count" class="px-2.5 py-2.5 text-center bg-slate-200/70 text-slate-900 font-extrabold border-r border-slate-200 tabular-nums">
-                        ${totalAllUnits}
+                    ${totalQtyCells}
+                    <td id="grand-total-units" class="px-2.5 py-2 text-center font-extrabold text-slate-900 bg-slate-200/80 tabular-nums">
+                        ${totalUnitsAll}
                     </td>
-                    <td class="px-3 py-2.5 text-right border-r border-slate-200 text-slate-500">Subtotal</td>
-                    <td id="tfoot-subtotal" class="px-3 py-2.5 text-right font-extrabold text-slate-900 tabular-nums">₹0.00</td>
-                    <td class="no-print"></td>
+                </tr>
+                <tr class="editor-only bg-white border-t border-slate-200 text-xs">
+                    <td class="sticky left-0 z-10 bg-white px-3 py-2 border-r border-slate-300 font-semibold text-slate-600">
+                        Unit MRP (₹)
+                    </td>
+                    ${mrpCells}
+                    <td class="bg-slate-50"></td>
+                </tr>
+                ${indivDiscountRow}
+                <tr class="editor-only bg-slate-50/70 border-t border-slate-200 text-xs">
+                    <td class="sticky left-0 z-10 bg-slate-50 px-3 py-2 border-r border-slate-300 font-semibold text-slate-700">
+                        Net Unit Rate (₹)
+                    </td>
+                    ${netRateCells}
+                    <td class="bg-slate-50"></td>
+                </tr>
+                <tr class="editor-only bg-slate-100/90 border-t-2 border-slate-300 text-xs">
+                    <td class="sticky left-0 z-10 bg-slate-100 px-3 py-2.5 border-r border-slate-300 font-extrabold text-slate-900 uppercase">
+                        Total Amount (₹)
+                    </td>
+                    ${netAmountCells}
+                    <td class="bg-slate-100"></td>
                 </tr>
             `;
 
-            recalculateTotals();
+            renderCommercialSummaryTable();
         }
 
-        function updateCellQty(prodId, roomId, inputEl) {
+        // Renders Section 2: Clean 5-column table (Sr. No., Product, Quantity, Unit Rate, Total Net Value)
+        function renderCommercialSummaryTable() {
+            const proj = getActiveProject();
+            const tbody = document.getElementById('commercial-summary-tbody');
+            if (!proj || !tbody) return;
+
+            tbody.innerHTML = proj.products.map((prod, idx) => {
+                const { totalQty, netRate, lineTotal } = getProductCalculatedMetrics(proj, prod);
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-3 py-2 text-center font-semibold text-slate-600 border-r border-slate-200 tabular-nums">
+                            ${idx + 1}
+                        </td>
+                        <td class="px-3 py-2 font-bold text-slate-900 border-r border-slate-200">
+                            ${escapeHtml(prod.name)}
+                            <span class="font-normal text-slate-500 text-xs ml-1">(${escapeHtml(proj.series)} - ${escapeHtml(proj.color)})</span>
+                        </td>
+                        <td class="px-3 py-2 text-center font-bold text-slate-900 border-r border-slate-200 tabular-nums">
+                            ${totalQty}
+                        </td>
+                        <td class="px-3 py-2 text-right font-semibold text-slate-800 border-r border-slate-200 tabular-nums">
+                            ${formatINR(netRate)}
+                        </td>
+                        <td class="px-3 py-2 text-right font-extrabold text-slate-900 tabular-nums">
+                            ${formatINR(lineTotal)}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function getProductCalculatedMetrics(proj, prod) {
+            const totalQty = proj.rooms.reduce((s, r) => s + (Number(prod.quantities[r.id]) || 0), 0);
+            const discPct = proj.useIndividualDiscount
+                ? (Number(prod.individualDiscount) || 0)
+                : (Number(proj.masterDiscount) || 0);
+            const clampedDisc = Math.min(100, Math.max(0, discPct));
+            const netRate = (Number(prod.mrp) || 0) * (1 - clampedDisc / 100);
+            const lineTotal = totalQty * netRate;
+            return { totalQty, netRate, lineTotal };
+        }
+
+        function updateProductColumnSummaryDOM(prodId) {
+            const proj = getActiveProject();
+            if (!proj) return;
+            const prod = proj.products.find(p => p.id === prodId);
+            if (!prod) return;
+
+            const { totalQty, netRate, lineTotal } = getProductCalculatedMetrics(proj, prod);
+            const qtyEl = document.getElementById(`prod-total-qty-${prodId}`);
+            const rateEl = document.getElementById(`prod-net-rate-${prodId}`);
+            const totalEl = document.getElementById(`prod-line-total-${prodId}`);
+
+            if (qtyEl) qtyEl.textContent = totalQty;
+            if (rateEl) rateEl.textContent = formatINR(netRate);
+            if (totalEl) totalEl.textContent = formatINR(lineTotal);
+        }
+
+        function onCellQtyInput(roomId, prodId, inputEl) {
             const proj = getActiveProject();
             if (!proj) return;
             const prod = proj.products.find(p => p.id === prodId);
@@ -1051,229 +1614,340 @@
             const val = Math.max(0, parseInt(inputEl.value, 10) || 0);
             prod.quantities[roomId] = val;
 
-            // Update styling immediately without re-rendering whole table (keeps focus!)
-            if (val === 0) {
-                inputEl.classList.remove('text-indigo-700', 'font-bold', 'bg-indigo-50/40');
-                inputEl.classList.add('text-slate-400', 'zero-qty');
-            } else {
-                inputEl.classList.add('text-indigo-700', 'font-bold', 'bg-indigo-50/40');
+            if (val > 0) {
+                inputEl.classList.add('text-red-700', 'font-bold', 'bg-red-50/50');
                 inputEl.classList.remove('text-slate-400', 'zero-qty');
+            } else {
+                inputEl.classList.remove('text-red-700', 'font-bold', 'bg-red-50/50');
+                inputEl.classList.add('text-slate-400', 'zero-qty');
             }
 
-            // Update row qty & amount
-            const rowQty = proj.products.find(p => p.id === prodId);
-            const sumRow = proj.rooms.reduce((acc, r) => acc + (Number(rowQty.quantities[r.id]) || 0), 0);
-            const rowQtyEl = document.getElementById(`row-qty-${prodId}`);
-            const rowAmtEl = document.getElementById(`row-amt-${prodId}`);
-            if (rowQtyEl) rowQtyEl.textContent = sumRow;
-            if (rowAmtEl) rowAmtEl.textContent = formatCurrency(sumRow * (Number(prod.rate) || 0));
+            // Update Room row total
+            const roomSum = proj.products.reduce((s, p) => s + (Number(p.quantities[roomId]) || 0), 0);
+            const roomTotalEl = document.getElementById(`room-total-${roomId}`);
+            if (roomTotalEl) roomTotalEl.textContent = roomSum;
 
-            // Update column room total
-            const colSum = proj.products.reduce((acc, p) => acc + (Number(p.quantities[roomId]) || 0), 0);
-            const colEl = document.getElementById(`col-total-${roomId}`);
-            if (colEl) colEl.textContent = colSum;
+            // Update Product column summary
+            updateProductColumnSummaryDOM(prodId);
 
-            // Update grand device count
-            const allUnits = proj.products.reduce((acc, p) => {
-                return acc + proj.rooms.reduce((rAcc, r) => rAcc + (Number(p.quantities[r.id]) || 0), 0);
-            }, 0);
-            const grandDeviceEl = document.getElementById('grand-device-count');
-            if (grandDeviceEl) grandDeviceEl.textContent = allUnits;
+            // Update Grand Units count
+            const allUnits = proj.products.reduce((s, p) =>
+                s + proj.rooms.reduce((rs, r) => rs + (Number(p.quantities[r.id]) || 0), 0), 0);
+            const grandUnitsEl = document.getElementById('grand-total-units');
+            if (grandUnitsEl) grandUnitsEl.textContent = allUnits;
 
             proj.updatedAt = new Date().toISOString();
-            saveProjectsToStorage();
-            recalculateTotals();
+            saveProjects();
+            recalculateFinancials();
         }
 
-        function updateProductRate(prodId, value) {
+        function onProductMrpChange(prodId, val) {
             const proj = getActiveProject();
             if (!proj) return;
             const prod = proj.products.find(p => p.id === prodId);
             if (!prod) return;
-
-            prod.rate = Math.max(0, parseFloat(value) || 0);
-            const sumRow = proj.rooms.reduce((acc, r) => acc + (Number(prod.quantities[r.id]) || 0), 0);
-            const rowAmtEl = document.getElementById(`row-amt-${prodId}`);
-            if (rowAmtEl) rowAmtEl.textContent = formatCurrency(sumRow * prod.rate);
-
+            prod.mrp = Math.max(0, parseFloat(val) || 0);
             proj.updatedAt = new Date().toISOString();
-            saveProjectsToStorage();
-            recalculateTotals();
+            saveProjects();
+            updateProductColumnSummaryDOM(prodId);
+            recalculateFinancials();
         }
 
-        function updateProductMeta(prodId, key, value) {
+        function recalculateFinancials() {
             const proj = getActiveProject();
             if (!proj) return;
-            const prod = proj.products.find(p => p.id === prodId);
-            if (!prod) return;
-            prod[key] = value;
-            proj.updatedAt = new Date().toISOString();
-            saveProjectsToStorage();
+            const { netSubtotal, gst, grandTotal } = computeProjectTotals(proj);
+
+            document.getElementById('summary-subtotal').textContent = formatINR(netSubtotal);
+            document.getElementById('summary-gst').textContent = formatINR(gst);
+            document.getElementById('summary-grand-total').textContent = formatINR(grandTotal);
+            renderCommercialSummaryTable();
         }
 
+        // =========================================================================
+        // 7. ROOM & PRODUCT COLUMN ADD / RENAME / DELETE
+        // =========================================================================
         function addRoom() {
             const proj = getActiveProject();
             if (!proj) return;
 
             openModal({
-                title: 'Add New Room',
-                desc: 'Enter the name of the room or zone to add as a new column.',
+                title: 'Add Room',
+                desc: 'Enter the room or area name to append a row.',
                 showInput: true,
-                inputPlaceholder: 'e.g. Home Theater / Balcony / Study',
+                inputPlaceholder: 'e.g. Balcony / Study Room / Home Theater',
                 defaultValue: `Room ${proj.rooms.length + 1}`,
                 confirmText: 'Add Room',
-                onConfirm: (roomName) => {
-                    const newRoom = {
-                        id: generateId('room'),
-                        name: roomName.trim() || `Room ${proj.rooms.length + 1}`
-                    };
+                onConfirm: (name) => {
+                    const newRoom = { id: generateId('room'), name: name.trim() || `Room ${proj.rooms.length + 1}` };
                     proj.rooms.push(newRoom);
-                    proj.products.forEach(p => {
-                        p.quantities[newRoom.id] = 0;
-                    });
+                    proj.products.forEach(p => { p.quantities[newRoom.id] = 0; });
                     proj.updatedAt = new Date().toISOString();
-                    saveProjectsToStorage();
+                    saveProjects();
                     renderMatrix();
-                    showToast(`Added "${newRoom.name}"`);
+                    showToast(`Added ${newRoom.name}`);
                 }
             });
         }
 
-        function renameRoom(roomId, newName) {
+        function renameRoomRow(roomId, newName) {
             const proj = getActiveProject();
             if (!proj) return;
             const room = proj.rooms.find(r => r.id === roomId);
             if (!room) return;
             room.name = newName.trim() || room.name;
             proj.updatedAt = new Date().toISOString();
-            saveProjectsToStorage();
+            saveProjects();
         }
 
-        function deleteRoom(roomId) {
+        function deleteRoomRow(roomId) {
             const proj = getActiveProject();
             if (!proj || proj.rooms.length <= 1) return;
             const room = proj.rooms.find(r => r.id === roomId);
 
             openModal({
                 title: `Remove "${room.name}"?`,
-                desc: 'This will remove the room column and its quantities from this quotation.',
+                desc: 'This will remove the room row from this quotation.',
                 showInput: false,
-                confirmText: 'Remove Room',
+                confirmText: 'Remove',
                 confirmDanger: true,
                 onConfirm: () => {
                     proj.rooms = proj.rooms.filter(r => r.id !== roomId);
-                    proj.products.forEach(p => {
-                        delete p.quantities[roomId];
-                    });
+                    proj.products.forEach(p => delete p.quantities[roomId]);
                     proj.updatedAt = new Date().toISOString();
-                    saveProjectsToStorage();
+                    saveProjects();
                     renderMatrix();
+                    recalculateFinancials();
                     showToast('Room removed');
                 }
             });
         }
 
-        function addProduct() {
+        function addSelectedCatalogProduct() {
             const proj = getActiveProject();
             if (!proj) return;
+            const select = document.getElementById('add-product-catalog-select');
+            const selectedName = select.value;
 
-            openModal({
-                title: 'Add New IoT Product',
-                desc: 'Enter the device or accessory name to add to the BOQ.',
-                showInput: true,
-                inputPlaceholder: 'e.g. Smart Door Lock / IR Blaster / Sensor',
-                defaultValue: '',
-                confirmText: 'Add Product',
-                onConfirm: (prodName) => {
-                    const quantities = {};
-                    proj.rooms.forEach(r => { quantities[r.id] = 0; });
+            if (selectedName === '__CUSTOM__') {
+                openModal({
+                    title: 'Add Custom Product Column',
+                    desc: 'Enter the product name to add to the horizontal matrix.',
+                    showInput: true,
+                    inputPlaceholder: 'e.g. Smart Door Lock',
+                    defaultValue: '',
+                    confirmText: 'Add Column',
+                    onConfirm: (customName) => {
+                        const quantities = {};
+                        proj.rooms.forEach(r => { quantities[r.id] = 0; });
+                        proj.products.push({
+                            id: generateId('prod'),
+                            name: customName.trim() || 'Custom Device',
+                            catCode: 'CUSTOM',
+                            mrp: 0,
+                            individualDiscount: proj.masterDiscount || 0,
+                            quantities
+                        });
+                        proj.updatedAt = new Date().toISOString();
+                        saveProjects();
+                        renderMatrix();
+                        showToast('Product column added');
+                    }
+                });
+                return;
+            }
 
-                    proj.products.push({
-                        id: generateId('prod'),
-                        name: prodName.trim() || 'New IoT Device',
-                        description: '',
-                        rate: 0,
-                        quantities
-                    });
-                    proj.updatedAt = new Date().toISOString();
-                    saveProjectsToStorage();
-                    renderMatrix();
-                    showToast('Product added');
-                }
+            const catItem = lookupProductInCatalog(proj.series, proj.color, selectedName);
+            const quantities = {};
+            proj.rooms.forEach(r => { quantities[r.id] = 0; });
+
+            proj.products.push({
+                id: generateId('prod'),
+                name: selectedName,
+                catCode: catItem ? catItem.catCode : '',
+                mrp: catItem ? catItem.mrp : 0,
+                individualDiscount: proj.masterDiscount || 0,
+                quantities
             });
+
+            proj.updatedAt = new Date().toISOString();
+            saveProjects();
+            renderMatrix();
+            showToast(`Added ${selectedName}`);
         }
 
-        function deleteProduct(prodId) {
+        function renameProductColumn(prodId, newName) {
             const proj = getActiveProject();
             if (!proj) return;
             const prod = proj.products.find(p => p.id === prodId);
             if (!prod) return;
+            prod.name = newName.trim() || prod.name;
+
+            // Automatically fetch catalog details if renamed to a catalog item
+            const match = lookupProductInCatalog(proj.series, proj.color, prod.name);
+            if (match) {
+                prod.catCode = match.catCode;
+                prod.mrp = match.mrp;
+            }
+
+            proj.updatedAt = new Date().toISOString();
+            saveProjects();
+            renderMatrix();
+            recalculateFinancials();
+        }
+
+        function deleteProductColumn(prodId) {
+            const proj = getActiveProject();
+            if (!proj || proj.products.length <= 1) return;
+            const prod = proj.products.find(p => p.id === prodId);
 
             openModal({
-                title: `Delete "${prod.name}"?`,
-                desc: 'Remove this product row from the quotation matrix?',
+                title: `Remove "${prod.name}"?`,
+                desc: 'Remove this product column from the matrix?',
                 showInput: false,
-                confirmText: 'Delete Product',
+                confirmText: 'Remove',
                 confirmDanger: true,
                 onConfirm: () => {
                     proj.products = proj.products.filter(p => p.id !== prodId);
                     proj.updatedAt = new Date().toISOString();
-                    saveProjectsToStorage();
+                    saveProjects();
                     renderMatrix();
-                    showToast('Product deleted');
+                    recalculateFinancials();
+                    showToast('Product removed');
                 }
             });
         }
 
-        function recalculateTotals() {
+        // =========================================================================
+        // 8. PRICELIST CATALOG MODAL MANAGER
+        // =========================================================================
+        function openPricelistModal() {
+            const modal = document.getElementById('pricelist-modal');
+            const seriesSel = document.getElementById('pl-modal-series');
             const proj = getActiveProject();
-            if (!proj) return;
+            const initialSeries = proj ? proj.series : 'Myrius';
 
-            let subtotal = 0;
-            proj.products.forEach(prod => {
-                const qtySum = proj.rooms.reduce((acc, r) => acc + (Number(prod.quantities[r.id]) || 0), 0);
-                subtotal += qtySum * (Number(prod.rate) || 0);
+            seriesSel.innerHTML = Object.keys(SERIES_COLOR_MAP).map(s =>
+                `<option value="${escapeHtml(s)}" ${s === initialSeries ? 'selected' : ''}>${escapeHtml(s)}</option>`
+            ).join('');
+
+            onPricelistModalSeriesChange(proj ? proj.color : null);
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closePricelistModal() {
+            const modal = document.getElementById('pricelist-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function onPricelistModalSeriesChange(preferredColor = null) {
+            const series = document.getElementById('pl-modal-series').value;
+            const colorSel = document.getElementById('pl-modal-color');
+            const colors = SERIES_COLOR_MAP[series] || ['White'];
+            const targetColor = (preferredColor && colors.includes(preferredColor)) ? preferredColor : colors[0];
+
+            colorSel.innerHTML = colors.map(c =>
+                `<option value="${escapeHtml(c)}" ${c === targetColor ? 'selected' : ''}>${escapeHtml(c)}</option>`
+            ).join('');
+
+            renderPricelistTable();
+        }
+
+        function renderPricelistTable() {
+            const series = document.getElementById('pl-modal-series').value;
+            const color = document.getElementById('pl-modal-color').value;
+            const tbody = document.getElementById('pl-modal-tbody');
+            const items = getCatalogItems(series, color);
+
+            tbody.innerHTML = items.map((item, idx) => `
+                <tr class="hover:bg-slate-50">
+                    <td class="py-2 px-3">
+                        <input type="text" value="${escapeHtml(item.name)}"
+                            onchange="updateCatalogEntry('${series}', '${color}', ${idx}, 'name', this.value)"
+                            class="w-full font-semibold text-slate-900 bg-transparent border-b border-transparent focus:border-red-600 focus:outline-none">
+                    </td>
+                    <td class="py-2 px-3">
+                        <input type="text" value="${escapeHtml(item.catCode)}"
+                            onchange="updateCatalogEntry('${series}', '${color}', ${idx}, 'catCode', this.value)"
+                            class="w-32 font-mono text-xs text-slate-700 bg-slate-100 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-red-600">
+                    </td>
+                    <td class="py-2 px-3 text-right">
+                        <input type="number" min="0" step="any" value="${item.mrp}"
+                            onchange="updateCatalogEntry('${series}', '${color}', ${idx}, 'mrp', parseFloat(this.value) || 0)"
+                            class="w-32 text-right font-bold text-slate-900 border border-slate-200 rounded-lg px-2.5 py-1 tabular-nums focus:outline-none focus:ring-2 focus:ring-red-600">
+                    </td>
+                    <td class="py-2 px-3 text-center">
+                        <button onclick="deleteCatalogEntry('${series}', '${color}', ${idx})" class="text-slate-400 hover:text-rose-600 text-xs">
+                            ✕
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function updateCatalogEntry(series, color, idx, key, val) {
+            if (!catalog[series] || !catalog[series][color] || !catalog[series][color][idx]) return;
+            catalog[series][color][idx][key] = val;
+            saveCatalog();
+            populateAddProductDropdown();
+        }
+
+        function deleteCatalogEntry(series, color, idx) {
+            if (!catalog[series] || !catalog[series][color]) return;
+            catalog[series][color].splice(idx, 1);
+            saveCatalog();
+            renderPricelistTable();
+            populateAddProductDropdown();
+        }
+
+        function addCatalogItemPrompt() {
+            const series = document.getElementById('pl-modal-series').value;
+            const color = document.getElementById('pl-modal-color').value;
+            openModal({
+                title: `Add to ${series} (${color})`,
+                desc: 'Enter the new product name for this series & color catalog.',
+                showInput: true,
+                inputPlaceholder: 'e.g. Motion Sensor',
+                defaultValue: '',
+                confirmText: 'Add to Pricelist',
+                onConfirm: (name) => {
+                    if (!name.trim()) return;
+                    if (!catalog[series]) catalog[series] = {};
+                    if (!catalog[series][color]) catalog[series][color] = [];
+                    catalog[series][color].push({ name: name.trim(), catCode: 'NEW', mrp: 0 });
+                    saveCatalog();
+                    renderPricelistTable();
+                    populateAddProductDropdown();
+                    showToast('Added to catalog');
+                }
             });
+        }
 
-            let discountAmt = 0;
-            if (proj.discountType === 'percent') {
-                discountAmt = subtotal * ((Number(proj.discountValue) || 0) / 100);
-            } else {
-                discountAmt = Number(proj.discountValue) || 0;
-            }
-            discountAmt = Math.min(discountAmt, subtotal);
-
-            const installAmt = Number(proj.installationCharge) || 0;
-            const taxable = Math.max(0, subtotal - discountAmt) + installAmt;
-            const gstPct = Number(proj.gstPercent) || 0;
-            const gstAmt = taxable * (gstPct / 100);
-            const grandTotal = taxable + gstAmt;
-
-            // Update DOM
-            const tfootSub = document.getElementById('tfoot-subtotal');
-            if (tfootSub) tfootSub.textContent = formatCurrency(subtotal);
-
-            document.getElementById('summary-subtotal').textContent = formatCurrency(subtotal);
-            document.getElementById('summary-discount-amount').textContent = `- ${formatCurrency(discountAmt)}`;
-            document.getElementById('summary-taxable').textContent = formatCurrency(taxable);
-            document.getElementById('summary-gst-amount').textContent = `+ ${formatCurrency(gstAmt)}`;
-            document.getElementById('summary-grand-total').textContent = formatCurrency(grandTotal);
-
-            // Print-only labels for clean output
-            document.getElementById('print-discount-label').textContent =
-                proj.discountValue > 0
-                    ? (proj.discountType === 'percent' ? `(${proj.discountValue}%)` : '(Flat)')
-                    : '';
-            document.getElementById('print-gst-label').textContent = `(${gstPct}%)`;
+        function resetDefaultPricelist() {
+            catalog = JSON.parse(JSON.stringify(DEFAULT_CATALOG));
+            saveCatalog();
+            renderPricelistTable();
+            populateAddProductDropdown();
+            showToast('Pricelist reset to defaults');
         }
 
         // =========================================================================
-        // CLEAN PRINT HANDLER (Suppresses Website Title & URL in Browser Header)
+        // 9. PRINT PREVIEW & CLEAN BORDERLESS PRINTING
         // =========================================================================
+        function togglePreviewMode(enable) {
+            if (enable) {
+                document.body.classList.add('preview-mode');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } else {
+                document.body.classList.remove('preview-mode');
+            }
+        }
+
         function triggerCleanPrint() {
             const proj = getActiveProject();
             const originalTitle = document.title;
-            // Temporarily set document.title to empty/clean quote name in case browser prints title
             document.title = proj && proj.projectName ? proj.projectName : 'Quotation';
             window.print();
             setTimeout(() => {
@@ -1282,28 +1956,38 @@
         }
 
         // =========================================================================
-        // MODAL & TOAST UTILITIES
+        // 10. MODAL, TOAST & FORMATTING UTILITIES
         // =========================================================================
-        let modalCallback = null;
+        function formatINR(num) {
+            return '₹' + (Number(num) || 0).toLocaleString('en-IN', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            });
+        }
 
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        let modalCallback = null;
         function openModal({ title, desc, showInput, inputPlaceholder, defaultValue, confirmText, confirmDanger, onConfirm }) {
             const backdrop = document.getElementById('modal-backdrop');
-            const titleEl = document.getElementById('modal-title');
-            const descEl = document.getElementById('modal-desc');
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-desc').textContent = desc;
+            const confirmBtn = document.getElementById('modal-confirm-btn');
+            confirmBtn.textContent = confirmText || 'Confirm';
+            confirmBtn.className = confirmDanger
+                ? 'px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 transition'
+                : 'px-4 py-2 rounded-xl text-sm font-semibold bg-red-600 text-white hover:bg-red-700 transition';
+
             const inputWrapper = document.getElementById('modal-input-wrapper');
             const inputEl = document.getElementById('modal-input');
-            const confirmBtn = document.getElementById('modal-confirm-btn');
-
-            titleEl.textContent = title;
-            descEl.textContent = desc;
-            confirmBtn.textContent = confirmText || 'Confirm';
-
-            if (confirmDanger) {
-                confirmBtn.className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 shadow-xs transition';
-            } else {
-                confirmBtn.className = 'px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs transition';
-            }
-
             if (showInput) {
                 inputWrapper.classList.remove('hidden');
                 inputEl.placeholder = inputPlaceholder || '';
@@ -1317,10 +2001,7 @@
             backdrop.classList.add('flex');
 
             if (showInput) {
-                setTimeout(() => {
-                    inputEl.focus();
-                    inputEl.select();
-                }, 50);
+                setTimeout(() => { inputEl.focus(); inputEl.select(); }, 50);
             }
         }
 
@@ -1339,40 +2020,28 @@
             if (cb) cb(val);
         });
         document.getElementById('modal-input').addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                document.getElementById('modal-confirm-btn').click();
-            } else if (e.key === 'Escape') {
-                closeModal();
-            }
+            if (e.key === 'Enter') document.getElementById('modal-confirm-btn').click();
+            else if (e.key === 'Escape') closeModal();
         });
 
         let toastTimer = null;
-        function showToast(message, icon = '✓') {
+        function showToast(msg, icon = '✓') {
             const toast = document.getElementById('toast');
-            document.getElementById('toast-message').textContent = message;
+            document.getElementById('toast-message').textContent = msg;
             document.getElementById('toast-icon').textContent = icon;
             toast.classList.remove('translate-y-20', 'opacity-0');
             clearTimeout(toastTimer);
             toastTimer = setTimeout(() => {
                 toast.classList.add('translate-y-20', 'opacity-0');
-            }, 2600);
-        }
-
-        function escapeHtml(str) {
-            if (!str) return '';
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#039;');
+            }, 2400);
         }
 
         // =========================================================================
-        // INITIALIZE APP ON LOAD
+        // 11. BOOTSTRAP ON LOAD
         // =========================================================================
         window.addEventListener('DOMContentLoaded', () => {
-            loadProjectsFromStorage();
+            loadState();
+            renderLogos();
             renderProjectsGrid();
         });
     </script>
